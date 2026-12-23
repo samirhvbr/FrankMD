@@ -1,4 +1,31 @@
 pt-BR:
+  home:
+    title: "Início"
+    description: "Um editor Markdown simples e auto-hospedado para escrever e organizar suas notas."
+    find_file: "Buscar arquivo"
+    recent: "Abertos recentemente"
+    show_more: "Mostrar mais"
+    show_less: "Mostrar menos"
+    clear: "Limpar histórico"
+    clear_confirmation: "Limpar o histórico recente de todos os dispositivos que usam esta pasta?"
+    error: "Não foi possível atualizar o histórico compartilhado. Tente novamente."
+    opened_ago:
+      seconds:
+        one: "há 1 segundo"
+        other: "há %{count} segundos"
+      minutes:
+        one: "há 1 minuto"
+        other: "há %{count} minutos"
+      hours:
+        one: "há 1 hora"
+        other: "há %{count} horas"
+      days:
+        one: "há 1 dia"
+        other: "há %{count} dias"
+      just_now: "Agora mesmo"
+      over_a_week: "Há mais de uma semana"
+      unknown: "Horário desconhecido"
+
   # Metadados da aplicação
   app:
     name: "FrankMD"
@@ -16,6 +43,8 @@ pt-BR:
     search: "Buscar"
     insert: "Inserir"
     edit: "Editar"
+    alert: "Aviso"
+    confirm: "Confirmar"
     ok: "OK"
 
   # Idiomas
@@ -30,13 +59,26 @@ pt-BR:
 
   # Seção do cabeçalho
   header:
+    copy_content: "Copiar conteúdo"
+    pin_action: "Fixar %{action} na barra de ferramentas"
+    unpin_action: "Desafixar %{action} da barra de ferramentas"
+    rename_document_hint: "Pressione Enter ou clique fora para renomear. Esc cancela."
+    document_actions: "Ações do documento"
+    more_actions: "Mais ações"
+    rename_document: "Renomear documento"
+    workspace_navigation: "Navegação do espaço de trabalho"
+    close_explorer: "Fechar Explorador"
+    open_explorer: "Abrir Explorador"
     toggle_explorer: "Alternar Explorador (Ctrl+E)"
-    toggle_typewriter: "Alternar Modo Máquina de Escrever (Ctrl+B)"
     toggle_preview: "Alternar Visualização (Ctrl+Shift+P)"
     change_theme: "Alterar Tema"
     change_language: "Alterar Idioma"
     about_app: "Sobre FrankMD"
     click_to_copy_path: "Clique para copiar o caminho"
+    library: "Biblioteca"
+    open_library: "Abrir biblioteca de mídia"
+    settings: "Configurações"
+    open_settings: "Abrir Configurações"
 
   # Seção da barra lateral/explorador
   sidebar:
@@ -54,13 +96,163 @@ pt-BR:
     read_time: "Leitura"
     line: "Linha"
 
+  # Biblioteca de mídia local
+  library:
+    title: "Biblioteca de mídia"
+    description: "Navegue e visualize imagens e vídeos salvos com suas notas."
+    categories: "Categorias de mídia"
+    images: "Imagens"
+    videos: "Vídeos"
+    loading: "Carregando mídia..."
+    empty: "Nenhuma mídia encontrada."
+    load_failed: "Falha ao carregar a biblioteca de mídia."
+    item_count: "%{count} itens"
+    preview_item: "Visualizar %{name}"
+    insert: "Inserir"
+    copy_path: "Copiar caminho relativo"
+    delete: "Excluir"
+    rename: "Renomear"
+    rename_prompt: "Novo nome do arquivo de mídia"
+    rename_failed: "Não foi possível renomear este arquivo de mídia."
+    renamed: "Arquivo de mídia renomeado. Talvez seja necessário atualizar as referências nas notas."
+    copied: "Caminho relativo copiado."
+    copy_failed: "Não foi possível copiar o caminho relativo."
+    delete_confirm: "Excluir %{name}? As referências existentes nas notas deixarão de funcionar."
+    delete_failed: "Não foi possível excluir este arquivo de mídia."
+    media_not_found: "Arquivo de mídia não encontrado."
+    usage_scan_failed: "Não foi possível verificar o uso de mídia nas notas."
+    usage_checking: "Verificando uso..."
+    usage_used: "Usado em %{count} notas"
+    usage_unknown: "Uso desconhecido"
+    usage_dialog_title: "Notas associadas"
+    usage_dialog_empty: "Nenhuma nota correspondente foi encontrada."
+    usage_open_note: "Abrir nota %{path}"
+    deleted: "Arquivo de mídia excluído."
+    no_open_note: "Abra uma nota Markdown antes de inserir mídia."
+    markdown_note_required: "A mídia só pode ser inserida em uma nota Markdown aberta."
+    insertion_failed: "Não foi possível inserir mídia na nota."
+
+  # Espaço de trabalho de configurações
+  settings:
+    custom_theme:
+      title: "Tema personalizado"
+      description: "Comece com um tema e visualize suas alterações."
+      default_name: "Meu tema"
+      customize: "Personalizar tema"
+      name: "Nome do tema"
+      base: "Tema base"
+      advanced: "Cores avançadas"
+      reset: "Redefinir cores"
+      invalid_color: "Use uma cor hexadecimal de seis dígitos, como #336699."
+      save_failed: "Não foi possível salvar o tema. Suas alterações foram mantidas."
+      contrast_warning: "Contraste baixo (%{ratio}:1). Ajuste as cores do texto, fundo ou destaque."
+      font_hint: "Fontes e tamanhos estão nas configurações do Editor."
+      preview: "Prévia do tema"
+      sample_title: "Uma nota do seu jeito"
+      sample_text: "Suas palavras, nas suas cores."
+      sample_link: "Link de exemplo"
+      color_picker: "Escolher %{name}"
+      colors:
+        bg_primary: "Fundo"
+        bg_secondary: "Fundo dos painéis"
+        bg_tertiary: "Fundo elevado"
+        bg_hover: "Fundo ao passar o mouse"
+        text_primary: "Texto"
+        text_secondary: "Texto secundário"
+        text_muted: "Texto discreto"
+        text_faint: "Texto suave"
+        border: "Borda"
+        accent: "Destaque"
+        accent_hover: "Destaque ao passar o mouse"
+        accent_text: "Texto de destaque"
+        selection: "Fundo da seleção"
+        selection_text: "Texto selecionado"
+        scrollbar: "Barra de rolagem"
+        scrollbar_hover: "Barra ao passar o mouse"
+        success: "Sucesso"
+        warning: "Aviso"
+        error: "Erro"
+        code_bg: "Fundo do código"
+        heading_1: "Título 1"
+        heading_2: "Título 2"
+        heading_3: "Título 3"
+        folder_icon: "Ícone de pasta"
+        file_icon: "Ícone de arquivo"
+        config_icon: "Ícone de configuração"
+        syntax_keyword: "Palavras-chave do código"
+        syntax_function: "Funções do código"
+        syntax_type: "Tipos do código"
+        syntax_string: "Strings do código"
+        syntax_number: "Números do código"
+        syntax_constant: "Constantes do código"
+        syntax_identifier: "Identificadores do código"
+        syntax_property: "Propriedades do código"
+        syntax_operator: "Operadores do código"
+        syntax_comment: "Comentários do código"
+        syntax_punctuation: "Pontuação do código"
+        syntax_invalid: "Código inválido"
+    about: "Sobre"
+    title: "Configurações"
+    categories: "Categorias de configurações"
+    general: "Geral"
+    editor: "Editor"
+    writing: "Escrita"
+    preview: "Pré-visualização"
+    theme: "Tema"
+    theme_description: "Paleta de cores do aplicativo"
+    language: "Idioma"
+    language_description: "Idioma da interface (recarrega o aplicativo)"
+    font: "Fonte"
+    font_size: "Tamanho da fonte"
+    font_preview: "Prévia"
+    font_preview_line: "A rápida raposa marrom"
+    editor_width: "Largura do editor"
+    editor_width_description: "Largura máxima da coluna de texto"
+    view_mode: "Visualização do documento"
+    view_mode_description: "Como o editor e a pré-visualização dividem o espaço de trabalho"
+    view_mode_split: "Visualização Dividida"
+    view_mode_single: "Visualização Única"
+    line_numbers: "Números de linha"
+    line_numbers_off: "Desativados"
+    line_numbers_absolute: "Absolutos"
+    line_numbers_relative: "Relativos"
+    stats: "Estatísticas"
+    stats_description: "Mostrar estatísticas do documento no Explorador"
+    indent: "Recuo"
+    indent_description: "Espaços por nível de recuo"
+    indent_spaces: "%{count} espaços"
+    typewriter: "Modo máquina de escrever"
+    typewriter_description: "Centraliza o cursor para escrita sem distrações"
+    cursor_recenter_on_click: "Centralizar cursor ao clicar"
+    cursor_recenter_on_click_description: "Recentraliza o cursor após um clique, com o modo máquina de escrever ligado ou desligado"
+    vim: "Modo Vim"
+    vim_description: "Atalhos de teclado Vim no editor"
+    scroll_sync: "Sincronização de rolagem"
+    scroll_sync_description: "Rola a pré-visualização junto com o editor"
+    preview_zoom: "Zoom da pré-visualização"
+    preview_zoom_description: "Nível de zoom da pré-visualização renderizada"
+    save_failed: "Falha ao salvar a configuração"
   # Seção do editor
   editor:
     select_note: "Selecione ou crie uma nota"
-    select_note_description: "Selecione uma nota para editar"
     select_note_hint: "ou pressione Ctrl+N para criar uma nova"
     start_writing: "Comece a escrever..."
     cursor_in_table: "Cursor na tabela - clique para editar"
+    slash_commands:
+      heading_1: "Título 1"
+      heading_2: "Título 2"
+      heading_3: "Título 3"
+      bulleted_list: "Lista com marcadores"
+      numbered_list: "Lista numerada"
+      to_do_list: "Lista de tarefas"
+      quote: "Citação"
+      code_block: "Bloco de código"
+      equation: "Equação"
+      divider: "Divisor"
+      table: "Tabela"
+      image: "Imagem"
+      video: "Vídeo"
+      emoji: "Emoji"
     # Barra de ferramentas do editor
     toolbar:
       help: "Ajuda"
@@ -73,20 +265,26 @@ pt-BR:
       video_title: "Inserir Vídeo"
       code: "Código"
       code_title: "Inserir/Editar Bloco de Código"
-      font: "Fonte"
-      font_title: "Configurações do Editor"
       ai: "IA"
       ai_title: "Verificação Gramatical com IA"
       emoji: "Emoji"
       emoji_title: "Inserir Emoji (Ctrl+Shift+E)"
       find: "Buscar"
       find_title: "Buscar e substituir (Ctrl+F)"
+      format_title: "Formatar (Ctrl+M)"
+      undo_title: "Desfazer (Ctrl+Z)"
     # Overlay de processamento IA
     processing_with: "Processando com"
     press_esc_to_cancel: "Pressione ESC para cancelar"
 
   # Painel de visualização
   preview:
+    image_viewer:
+      title: "Prévia da imagem"
+      open: "Ampliar %{name}"
+      image: "imagem"
+      loading: "Carregando imagem…"
+      error: "Não foi possível carregar esta imagem."
     title: "Visualização"
     zoom_in: "Aumentar Zoom"
     zoom_out: "Diminuir Zoom"
@@ -94,6 +292,8 @@ pt-BR:
   # Menu de contexto
   context_menu:
     new_note: "Nova Nota"
+    select_all: "Selecionar tudo"
+    explorer_menu: "Menu do explorador"
     new_folder: "Nova Pasta"
     rename: "Renomear"
     delete: "Excluir"
@@ -104,6 +304,7 @@ pt-BR:
     saved: "Salvo"
     unsaved: "Alterações não salvas"
     error_saving: "Erro ao salvar"
+    draft_storage_error: "Não foi possível salvar o rascunho local. Mantenha esta página aberta e tente novamente antes de sair."
     error_loading: "Erro ao carregar nota"
     searching: "Buscando..."
     no_matches: "Nenhum resultado encontrado"
@@ -132,29 +333,34 @@ pt-BR:
 
   # Títulos e conteúdo dos diálogos
   dialogs:
+    confirm:
+      delete_file: 'Tem certeza que deseja excluir "%{name}"? Esta ação não pode ser desfeita.'
+      delete_folder: 'Tem certeza que deseja excluir "%{name}" e todo o seu conteúdo? Esta ação não pode ser desfeita.'
+      delete_multiple: 'Tem certeza que deseja excluir estes %{count} itens selecionados? Esta ação não pode ser desfeita.'
+
     # Diálogo de renomear
     rename:
       title: "Renomear"
       placeholder: "Novo nome"
 
-    # Diálogo de novo item
+    # Diálogo de novo item (pastas)
     new_item:
-      new_note: "Nova Nota"
       new_folder: "Nova Pasta"
-      placeholder: "Nome"
-      note_placeholder: "Nome da nota"
       folder_placeholder: "Nome da pasta"
       creating_in: "Em:"
       root_location: "pasta raiz"
 
-    # Diálogo de tipo de nota
-    note_type:
+    # Diálogo de nova nota (etapa única: nome, cartões de tipo, prévia do caminho)
+    new_note:
       title: "Nova Nota"
-      empty_document: "Documento Vazio"
-      empty_description: "Arquivo markdown simples"
-      hugo_post: "Post Hugo Blog"
-      hugo_description: "AAAA/MM/DD/slug/index.md"
-      new_hugo_post: "Novo Post Hugo Blog"
+      name_placeholder: "Nome da nota"
+      name_slot: "nome-da-nota"
+      root: "raiz"
+      empty_title: "Documento Vazio"
+      empty_subtitle: "Markdown simples"
+      hugo_title: "Post Hugo Blog"
+      hugo_subtitle: "Pacote de página Hugo"
+      invalid_name: "O nome não pode conter barras"
 
     # Diálogo do editor de tabela
     table_editor:
@@ -189,7 +395,7 @@ pt-BR:
     # Diálogo de vídeo
     video:
       title: "Inserir Vídeo"
-      tab_drop: "Soltar"
+      tab_drop: "Enviar"
       drop_hint: "Arraste e solte um arquivo de vídeo aqui"
       drop_rejected: "%{name}: %{ext} não é um tipo de vídeo aceito. Aceitos: %{list}"
       uploading: "Enviando..."
@@ -197,8 +403,8 @@ pt-BR:
       tab_search: "Busca YouTube"
       url_label: "URL ou Caminho do Vídeo"
       url_placeholder: "URL do YouTube ou caminho do arquivo de vídeo..."
-      url_hint_youtube: "YouTube: https://youtube.com/watch?v=... ou https://youtu.be/..."
-      url_hint_file: "Arquivo de vídeo: /caminho/para/video.mp4, .webm, .mkv, .mov, .avi"
+      url_hint_youtube: "https://youtube.com/watch?v=... ou https://youtu.be/..."
+      url_hint_file: "/caminho/para/video.mp4, .webm, .mkv, .mov, .avi"
       preview_hint: "Digite uma URL para ver a visualização"
       unknown_format: "Formato desconhecido. Digite uma URL do YouTube ou caminho de arquivo de vídeo."
       insert_video: "Inserir Vídeo"
@@ -218,11 +424,12 @@ pt-BR:
     # Diálogo do seletor de imagens
     image_picker:
       title: "Inserir Imagem"
-      tab_drop: "Soltar"
+      tab_drop: "Enviar"
       drop_hint: "Arraste e solte uma imagem aqui"
       drop_rejected: "%{name}: %{ext} não é um tipo de imagem aceito. Aceitos: %{list}"
       processing_image_paste: "Processando imagem..."
-      tab_local: "Local"
+      processing_image: "Processando imagem..."
+      tab_local: "Biblioteca"
       tab_folder: "Pasta"
       tab_web: "Busca Web"
       tab_google: "Google"
@@ -241,6 +448,15 @@ pt-BR:
       local_setup_step_1: "Edite .fed na sua pasta de notas"
       local_setup_step_2: "Adicione: images_path = /caminho/para/imagens"
       search_images_placeholder: "Buscar imagens por nome..."
+      # Paginação
+      per_page: "Por página"
+      prev_page: "Anterior"
+      next_page: "Próxima"
+      page_status: "Mostrando %{from}–%{to} de %{total}"
+      delete_image: "Excluir imagem"
+      delete_confirm: "Excluir \"%{name}\"? Esta ação não pode ser desfeita."
+      delete_failed: "Não foi possível excluir a imagem."
+      insert_failed: "Falha ao inserir imagem: %{error}"
       # Imagens de pasta
       filesystem_api_required: "API de Acesso ao Sistema de Arquivos Necessária"
       filesystem_api_description: "Este recurso requer a API de Acesso ao Sistema de Arquivos, que pode estar desabilitada no seu navegador."
@@ -259,6 +475,27 @@ pt-BR:
       # Busca web
       search_web_placeholder: "Buscar imagens na web..."
       search_status: "Digite palavras-chave e clique em Buscar ou pressione Enter"
+      search_keywords_required: "Digite palavras-chave para buscar"
+      search_failed: "A busca falhou. Tente novamente."
+      search_result_one: "1 imagem encontrada - clique para selecionar"
+      search_result_many: "%{count} imagens encontradas - clique para selecionar"
+      no_images_found: "Nenhuma imagem encontrada"
+      no_images_in_folder: "Nenhuma imagem encontrada na pasta"
+      folder_showing_recent: "Mostrando as %{shown} imagens mais recentes de %{total}"
+      folder_images_found_one: "1 imagem encontrada"
+      folder_images_found_many: "%{count} imagens encontradas"
+      folder_api_not_supported: "File System Access API não é compatível"
+      folder_access_failed: "Não foi possível acessar a pasta"
+      folder_read_failed: "Não foi possível ler a pasta"
+      image_load_failed: "Não foi possível carregar as imagens"
+      image_delete_failed: "Não foi possível excluir a imagem"
+      image_upload_failed: "Não foi possível enviar a imagem"
+      ai_prompt_required: "Descreva a imagem que deseja gerar"
+      ai_not_configured: "A geração de imagens por IA não está configurada. Adicione sua chave da API Gemini ao arquivo .fed"
+      ai_generation_failed: "Não foi possível gerar a imagem. Tente novamente."
+      ai_no_generated_data: "Não há dados de imagem gerada disponíveis"
+      ai_save_failed: "Não foi possível salvar a imagem"
+      no_file_extension: "sem extensão"
       # Imagens Google
       google_api_required: "Configuração da API Google Necessária"
       google_api_description: "Para buscar no Google Imagens, você precisa configurar uma chave API do Google e um ID do Custom Search Engine."
@@ -310,6 +547,24 @@ pt-BR:
       toggle_hint: "Pressione F1 para alternar"
       tab_markdown: "Markdown"
       tab_shortcuts: "Atalhos de Teclado"
+      tab_vim: "Modo Vim"
+      vim:
+        intro: "Quando o modo Vim está ativado, o editor usa edição modal. Ative-o pelo botão do cabeçalho ou nas configurações do editor. Os movimentos e a edição padrão do Vim funcionam; os comandos abaixo são específicos do FrankMD."
+        modes_title: "Modos"
+        mode_normal: "Normal — navegar e executar comandos (Esc para voltar aqui)"
+        mode_insert: "Inserção — digitar texto (i, a, o, …)"
+        mode_visual: "Visual — selecionar texto (v, V)"
+        commands_title: "Comandos Ex (digite : primeiro)"
+        col_command: "Comando"
+        col_action: "Ação"
+        cmd_write: "Salvar a nota"
+        cmd_quit: "Fechar menus / diálogos"
+        cmd_wq: "Salvar e fechar menus"
+        cmd_edit: "Abrir o buscador de arquivos"
+        cmd_explore: "Alternar a barra lateral"
+        cmd_next: "Abrir a próxima nota"
+        cmd_prev: "Abrir a nota anterior"
+        cmd_help: "Abrir esta ajuda"
       headings: "Títulos"
       emphasis: "Ênfase"
       lists: "Listas"
@@ -323,12 +578,18 @@ pt-BR:
         file_operations: "Operações de Arquivo"
         save: "Salvar arquivo"
         new_note: "Nova nota"
+        delete_selected_item: "Excluir item selecionado do Explorador"
+        rename_selected_item: "Renomear item selecionado do Explorador"
         file_finder: "Buscar arquivo"
         search_files: "Buscar em arquivos"
+        find: "Localizar no arquivo"
+        replace: "Localizar e substituir"
+        go_to_line: "Ir para linha"
         editor: "Editor"
         toggle_sidebar: "Alternar barra lateral"
         toggle_preview: "Alternar visualização"
         typewriter_mode: "Modo máquina de escrever"
+        toggle_task: "Alternar tarefa / adicionar tarefa"
         toggle_line_numbers: "Alternar números de linha"
         increase_width: "Aumentar largura do editor"
         decrease_width: "Diminuir largura do editor"
@@ -336,6 +597,7 @@ pt-BR:
         unindent: "Remover indentação"
         insert: "Inserir"
         emoji_picker: "Seletor de emoji"
+        slash_commands: "Digite / em um parágrafo para adicionar um bloco, equação, tabela, imagem, vídeo ou emoji."
         format_menu: "Menu de formatação"
         context_menu: "Menu de contexto (com seleção)"
         text_format: "Menu de Formatação"
@@ -353,13 +615,6 @@ pt-BR:
         switch_tabs: "Trocar abas (com aba em foco)"
         navigate_items: "Navegar itens"
         select_confirm: "Selecionar/confirmar"
-
-    # Diálogo de personalização (configurações do editor)
-    customize:
-      title: "Configurações do Editor"
-      font_family: "Família da Fonte"
-      font_size: "Tamanho da Fonte"
-      preview: "Visualização"
 
     # Diálogo sobre
     about:
@@ -383,8 +638,11 @@ pt-BR:
       gemini_description: "Use modelos Gemini:"
       openai_title: "OpenAI"
       openai_description: "Use modelos GPT:"
+      cheaperinference_title: "Cheaper Inference"
+      cheaperinference_description: "Gateway compatível com OpenAI:"
       provider_selection: "Seleção de Provedor"
       provider_override: "Sobrescrever auto-detecção:"
+      get_key_from: "Obtenha a chave em"
       original: "Original"
       deletions_hint: "(exclusões em vermelho)"
       corrected: "Corrigido"
@@ -420,6 +678,39 @@ pt-BR:
     file_finder:
       placeholder: "Digite para buscar arquivos..."
       esc_to_close: "esc para fechar"
+      preview_error: "Não foi possível carregar a visualização prévia"
+
+    # Diálogo do visualizador de logs
+    log_viewer:
+      title_logs: "Log do Rails"
+      title_config: "Configuração"
+      refresh: "Atualizar"
+      close: "Fechar (Esc)"
+      logs: "Logs"
+      config: "Configuração"
+      loading: "Carregando..."
+      empty_logs: "(o log está vazio)"
+      line_count_one: "%{count} linha"
+      line_count: "%{count} linhas"
+      error_loading_logs: "Erro ao carregar os logs: %{error}"
+      no_config_file: "(nenhum arquivo .fed)"
+      key_count: "%{count} chaves"
+      key_count_one: "%{count} chave"
+      error_loading_config: "Erro ao carregar a configuração: %{error}"
+      config_file_label: "Arquivo de configuração"
+      file_exists_label: "Arquivo existe"
+      ai_configured_label: "IA configurada no .fed"
+      "yes": "sim"
+      "no": "não"
+      ai_configured_yes: "sim (variáveis de IA do ENV ignoradas)"
+      ai_configured_no: "não (usando variáveis do ENV)"
+      key: "Chave"
+      value: "Valor"
+      source: "Origem"
+      env_var: "Variável ENV"
+      source_default: "padrão"
+      null_value: "nulo"
+      empty_config: "Não há valores de configuração"
 
     # Diálogo de busca de conteúdo
     content_search:
@@ -450,6 +741,7 @@ pt-BR:
       search_placeholder: "Buscar emojis..."
       tab_emoji: "Emoji"
       tab_emoticons: "Emoticons"
+      tab_icons: "Ícones"
 
     # Recovery diff dialog
     recovery:
@@ -463,13 +755,20 @@ pt-BR:
 
   # Mensagens de erro
   errors:
+    failed_to_copy_content: "Não foi possível copiar o conteúdo do documento."
     title_required: "Título é obrigatório"
     note_not_found: "Nota não encontrada"
+    note_changed_since_loaded: "Esta nota mudou desde que foi carregada. Recarregue-a antes de excluir."
+    note_save_conflict: "Esta nota mudou desde que foi carregada. Recarregue-a e aplique suas alterações novamente."
     note_already_exists: "Nota já existe"
     note_is_empty: "A nota está vazia"
     folder_not_found: "Pasta não encontrada"
     folder_already_exists: "Pasta já existe"
     file_not_found: "Este arquivo não existe mais ou foi excluído."
+    permission_denied: "Permissão negada. Talvez você não tenha acesso a este arquivo ou pasta."
+    file_no_longer_exists: "Este arquivo não existe mais. Ele pode ter sido movido ou excluído."
+    folder_no_longer_exists: "Esta pasta não existe mais. Ela pode ter sido movida ou excluída."
+    parent_folder_not_found: "Pasta pai não encontrada. Ela pode ter sido movida ou excluída."
     no_file_open: "Nenhum arquivo aberto"
     no_text_to_check: "Nenhum texto para verificar"
     no_file_provided: "Nenhum caminho de arquivo fornecido"
@@ -497,6 +796,8 @@ pt-BR:
   # Mensagens de confirmação
   confirm:
     delete_note: "Tem certeza que deseja excluir esta nota?"
+    undo_created_note_title: "Desfazer a criação da nota?"
+    undo_created_note: "Desfazer a criação excluirá \"%{name}\". Você pode refazer esta ação durante esta sessão."
     delete_folder: "Tem certeza que deseja excluir esta pasta e todo seu conteúdo?"
 
   # Mensagens de sucesso
@@ -509,3 +810,18 @@ pt-BR:
     folder_deleted: "Pasta excluída"
     folder_renamed: "Pasta renomeada"
     settings_saved: "Configurações salvas"
+
+  media_storage:
+    recovery_title: "Armazenamento de envios atualizado"
+    recovered: "O S3 não está mais disponível. Seu provedor de envios foi alterado para Local."
+    retry_local: "O S3 não está mais disponível. O provedor de envios agora é Local. Tente enviar novamente."
+    not_configured: "Este provedor não está configurado."
+    label: "Armazenamento de novas mídias"
+    local: "Local"
+    s3: "S3"
+    save_failed: "Não foi possível salvar o provedor. A seleção anterior continua ativa."
+    load_failed: "Não foi possível carregar o provedor de armazenamento."
+    save_copy: "Salvar uma cópia no armazenamento ativo"
+    collection: "Coleção"
+    managed_images: "Imagens das notas"
+    server_images: "Pasta de imagens do servidor"

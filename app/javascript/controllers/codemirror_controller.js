@@ -1,23 +1,47 @@
 import { Controller } from "@hotwired/stimulus"
 import { EditorView } from "@codemirror/view"
-import { EditorState } from "@codemirror/state"
+import { EditorState, Transaction } from "@codemirror/state"
+import { history, undo, undoDepth } from "@codemirror/commands"
 import {
   createExtensions,
   themeCompartment,
   lineNumbersCompartment,
   readOnlyCompartment,
+  historyCompartment,
+  vimCompartment,
+  createVimExtension,
   createLineNumbers,
   LINE_NUMBER_MODES
 } from "lib/codemirror_extensions"
-import { vimCompartment, vimExtension } from "lib/codemirror_vim"
+import { registerVimCommands, observeVimMode, configureVimKeys } from "lib/vim_mode"
 import { createTheme } from "lib/codemirror_theme"
+import { taskMarkerRange, applyTaskToggle } from "lib/task_utils"
 import {
   createTypewriterExtension,
   toggleTypewriter,
   isTypewriterEnabled,
   getTypewriterSyncData,
-  setIsSelecting
+  refreshTypewriterLayout as refreshTypewriterViewLayout,
+  setIsSelecting,
+  setCursorRecenterOnClick,
+  recenterCursorAfterClick
 } from "lib/codemirror_typewriter"
+
+function pathMatchesScope(candidatePath, path, type) {
+  if (typeof candidatePath !== "string") return false
+  return candidatePath === path || (type === "folder" && candidatePath.startsWith(`${path}/`))
+}
+
+function remapScopedPath(candidatePath, oldPath, newPath, type) {
+  return pathMatchesScope(candidatePath, oldPath, type)
+    ? `${newPath}${candidatePath.slice(oldPath.length)}`
+    : candidatePath
+}
+
+// Cap on cached per-note EditorStates (doc + undo tree). The cache preserves
+// undo history across note switches; it is bounded LRU so a long browsing
+// session cannot grow it without limit.
+const MAX_NOTE_EDITOR_STATES = 20
 
 // CodeMirror Controller
 // Main Stimulus controller that manages the CodeMirror 6 editor
@@ -35,20 +59,28 @@ export default class extends Controller {
     lineHeight: { type: Number, default: 1.6 },
     lineNumberMode: { type: Number, default: 0 },
     typewriterMode: { type: Boolean, default: false },
-    readOnly: { type: Boolean, default: false },
-    vimMode: { type: Boolean, default: false }
+    cursorRecenterOnClick: { type: Boolean, default: false },
+    vimMode: { type: Boolean, default: false },
+    readOnly: { type: Boolean, default: false }
   }
 
   connect() {
     this._isSelecting = false // Track mouse selection state
+    this._mouseTrackingAbortController = new AbortController()
     this.createEditor()
+    this.dispatch("ready")
   }
 
   disconnect() {
+    this._mouseTrackingAbortController?.abort()
     if (this.editor) {
       this.editor.destroy()
       this.editor = null
     }
+
+    this._noteEditorStates?.clear()
+    this._activeHistoryPath = null
+    this._readOnlyLocks?.clear()
   }
 
   createEditor() {
@@ -63,11 +95,15 @@ export default class extends Controller {
       onUpdate: (update) => this.onDocumentChange(update),
       onSelectionChange: (update) => this.onSelectionChange(update),
       onScroll: (event, view) => this.onScroll(event, view),
-      onPaste: (file) => this.onImagePaste(file)
+      onPaste: (file) => this.onImagePaste(file),
+      onUndoAtHistoryStart: (view) => this.handleUndoAtHistoryStart(view),
+      onRedoAtHistoryEnd: (view) => !this.vimModeValue && this.redoAtHistoryEndHandler
+        ? this.redoAtHistoryEndHandler(this._activeHistoryPath, view)
+        : false
     })
 
     // Add typewriter extension
-    extensions.push(...createTypewriterExtension(this.typewriterModeValue))
+    extensions.push(...createTypewriterExtension(this.typewriterModeValue, this.cursorRecenterOnClickValue))
 
     // Create initial state
     const state = EditorState.create({
@@ -89,33 +125,65 @@ export default class extends Controller {
 
     // Track mouse selection state to prevent scroll jitter during selection
     this.setupMouseTracking()
+
+    // If vim mode is persisted on, wire up its commands + status now.
+    if (this.vimModeValue) this.initVim()
   }
 
   setupMouseTracking() {
     if (!this.editor) return
 
     const scrollDOM = this.editor.scrollDOM
+    const options = { signal: this._mouseTrackingAbortController?.signal }
 
     // Track when user starts selecting with mouse
     scrollDOM.addEventListener("mousedown", (e) => {
       // Only track left button (button 0)
       if (e.button === 0) {
+        this._marginPointerStart = e.target === scrollDOM ? { x: e.clientX, y: e.clientY } : null
         this._isSelecting = true
+        this._mouseDownInContent = this.editor.contentDOM.contains(e.target)
         // Notify typewriter plugin to stop auto-scrolling during selection
         this.editor.dispatch({
           effects: setIsSelecting.of(true)
         })
       }
-    })
+    }, options)
+
+    // Handle blank space after CodeMirror's own click logic while allowing the
+    // event to reach workspace controls such as the overflow-menu dismissal.
+    document.addEventListener("click", (event) => {
+      const start = this._marginPointerStart
+      this._marginPointerStart = null
+      if (event.button !== 0 || event.target !== scrollDOM || !start || !this.editor) return
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return
+
+      const scrollbarWidth = scrollDOM.offsetWidth - scrollDOM.clientWidth
+      const scrollBounds = scrollDOM.getBoundingClientRect()
+      const onScrollbar = getComputedStyle(scrollDOM).direction === "rtl"
+        ? event.clientX < scrollBounds.left + scrollbarWidth
+        : event.clientX > scrollBounds.right - scrollbarWidth
+      if (scrollbarWidth > 0 && onScrollbar) return
+
+      this.placeCaretInEditorMargin(event)
+    }, options)
 
     // Track when user finishes selecting
-    document.addEventListener("mouseup", () => {
+    document.addEventListener("mouseup", (event) => {
       if (this._isSelecting) {
+        const view = this.editor
+        const completedContentClick = this._mouseDownInContent && view?.contentDOM.contains(event.target)
         this._isSelecting = false
+        this._mouseDownInContent = false
         // Notify typewriter plugin that selection is complete
-        this.editor.dispatch({
-          effects: setIsSelecting.of(false)
-        })
+        view?.dispatch({ effects: setIsSelecting.of(false) })
+        if (completedContentClick) {
+          setTimeout(() => {
+            if (this.editor === view && view.state.selection.main.empty) {
+              recenterCursorAfterClick(view)
+            }
+          }, 0)
+        }
         // Small delay before re-enabling scroll sync to let things settle
         setTimeout(() => {
           // Dispatch selection change now that selection is complete
@@ -127,7 +195,26 @@ export default class extends Controller {
           })
         }, 50)
       }
+    }, options)
+  }
+
+  placeCaretInEditorMargin(event) {
+    const view = this.editor
+    if (!view) return
+
+    const contentBounds = view.contentDOM.getBoundingClientRect()
+    const contentStyle = getComputedStyle(view.contentDOM)
+    const textLeft = contentBounds.left + parseFloat(contentStyle.paddingLeft) + 1
+    const textRight = contentBounds.right - parseFloat(contentStyle.paddingRight) - 1
+    const x = Math.max(textLeft, Math.min(event.clientX, textRight))
+    const position = view.posAtCoords({ x, y: event.clientY }) ??
+      (event.clientY < contentBounds.top ? 0 : view.state.doc.length)
+    view.dispatch({
+      selection: { anchor: position },
+      annotations: Transaction.userEvent.of("select.pointer")
     })
+    view.focus()
+    recenterCursorAfterClick(view)
   }
 
   // === Event Handlers ===
@@ -135,6 +222,8 @@ export default class extends Controller {
   onDocumentChange(update) {
     // Sync to hidden textarea for form submission
     this.syncToHidden()
+
+    if (this._suppressDocumentChange) return
 
     // Dispatch event for app controller
     this.dispatch("change", {
@@ -201,6 +290,194 @@ export default class extends Controller {
         insert: text
       }
     })
+  }
+
+  /**
+   * Load note content while preserving its undo/redo state across note switches.
+   * A content mismatch discards that note's cached state so server or recovered
+   * content is never treated as a user edit and stale history cannot overwrite it.
+   * @param {string} text - New document content
+   * @param {string|null} path - Note path used to scope its editor state
+   */
+  loadContent(text, path = this._activeHistoryPath) {
+    if (!this.editor) return
+
+    const view = this.editor
+    const wasSuppressingDocumentChange = this._suppressDocumentChange
+    this._suppressDocumentChange = true
+
+    try {
+      const previousPath = this._activeHistoryPath
+      if (!this._noteEditorStates) this._noteEditorStates = new Map()
+
+      if (previousPath !== path) {
+        this._cacheNoteEditorState(previousPath, view.state)
+
+        const savedState = this._getCachedNoteEditorState(path)
+        if (savedState && savedState.doc.toString() === text) {
+          view.setState(savedState)
+          this.applyCurrentEditorSettings()
+        } else {
+          if (path) this._noteEditorStates.delete(path)
+          this.replaceContentWithoutHistory(text)
+        }
+
+        this._activeHistoryPath = path
+        // Enforce the LRU cap once the active path is up to date, so the
+        // note being switched to is never an eviction candidate
+        this._evictNoteEditorStates()
+      } else if (view.state.doc.toString() !== text) {
+        if (path) this._noteEditorStates.delete(path)
+        this.replaceContentWithoutHistory(text)
+      }
+    } finally {
+      this._suppressDocumentChange = wasSuppressingDocumentChange
+      // Keep Stimulus's value in sync so a queued initial-value callback cannot
+      // replace a recovered draft with the server's preloaded content.
+      if (this.contentValue !== text) this.contentValue = text
+      this.syncToHidden()
+    }
+  }
+
+  // Cache a note's EditorState as most-recently-used (re-insert to refresh)
+  _cacheNoteEditorState(path, state) {
+    if (!path || !state) return
+    this._noteEditorStates.delete(path)
+    this._noteEditorStates.set(path, state)
+  }
+
+  // Fetch a note's cached EditorState, refreshing its LRU recency on access
+  _getCachedNoteEditorState(path) {
+    if (!path) return null
+
+    const state = this._noteEditorStates.get(path)
+    if (!state) return null
+
+    this._noteEditorStates.delete(path)
+    this._noteEditorStates.set(path, state)
+    return state
+  }
+
+  // Evict least-recently-used states beyond the cap, never the active note.
+  // If the only candidates would include the active path, skip eviction.
+  _evictNoteEditorStates() {
+    if (!this._noteEditorStates) return
+
+    while (this._noteEditorStates.size > MAX_NOTE_EDITOR_STATES) {
+      const lruPath = Array.from(this._noteEditorStates.keys())
+        .find((cachedPath) => cachedPath !== this._activeHistoryPath)
+
+      if (!lruPath) break
+      this._noteEditorStates.delete(lruPath)
+    }
+  }
+
+  /**
+   * Keep cached editor states attached to their notes after a path change.
+   * Folder operations remap every descendant note as well as the folder path.
+   */
+  remapHistoryPaths(oldPath, newPath, type = "file") {
+    if (!oldPath || !newPath || oldPath === newPath) return
+
+    if (this._noteEditorStates) {
+      const entries = Array.from(this._noteEditorStates.entries())
+      const remappedEntries = entries.map(([path, state]) => [
+        remapScopedPath(path, oldPath, newPath, type),
+        state,
+        pathMatchesScope(path, oldPath, type)
+      ])
+      const destinationPaths = new Set(
+        remappedEntries.filter(([, , moved]) => moved).map(([path]) => path)
+      )
+      const nextStates = new Map()
+
+      // A successful filesystem move owns its destination. Discard any stale
+      // state that was already cached for a path now occupied by the moved note.
+      for (const [path, state, moved] of remappedEntries) {
+        if (!moved && !destinationPaths.has(path)) nextStates.set(path, state)
+      }
+      for (const [path, state, moved] of remappedEntries) {
+        if (moved) nextStates.set(path, state)
+      }
+      this._noteEditorStates = nextStates
+    }
+
+    this._activeHistoryPath = remapScopedPath(this._activeHistoryPath, oldPath, newPath, type)
+  }
+
+  /** Remove cached undo history when a note or folder subtree is deleted. */
+  evictHistoryPaths(path, type = "file") {
+    if (!path) return
+
+    if (this._noteEditorStates) {
+      for (const cachedPath of this._noteEditorStates.keys()) {
+        if (pathMatchesScope(cachedPath, path, type)) this._noteEditorStates.delete(cachedPath)
+      }
+    }
+
+    if (pathMatchesScope(this._activeHistoryPath, path, type)) {
+      this._activeHistoryPath = null
+    }
+  }
+
+  /** Undo like Mod-z, deferring to the history-start handler once history runs out. */
+  undo() {
+    const view = this.editor
+    if (!view) return false
+    if (undoDepth(view.state) > 0) return undo(view)
+    return this.handleUndoAtHistoryStart(view)
+  }
+
+  handleUndoAtHistoryStart(view) {
+    return !this.vimModeValue && this.undoAtHistoryStartHandler
+      ? this.undoAtHistoryStartHandler(this._activeHistoryPath, view)
+      : false
+  }
+
+  setUndoAtHistoryStartHandler(handler) {
+    this.undoAtHistoryStartHandler = typeof handler === "function" ? handler : null
+  }
+
+  setRedoAtHistoryEndHandler(handler) {
+    this.redoAtHistoryEndHandler = typeof handler === "function" ? handler : null
+  }
+
+  /**
+   * Replace the current document and clear its history without emitting a
+   * user-facing document change.
+   * @param {string} text - Replacement document content
+   */
+  replaceContentWithoutHistory(text) {
+    const view = this.editor
+    if (!view) return
+
+    // Removing and restoring the history compartment resets its state field.
+    view.dispatch({ effects: historyCompartment.reconfigure([]) })
+
+    if (view.state.doc.toString() !== text) {
+      view.dispatch({
+        changes: {
+          from: 0,
+          to: view.state.doc.length,
+          insert: text
+        }
+      })
+    }
+
+    view.dispatch({ effects: historyCompartment.reconfigure(history()) })
+  }
+
+  /**
+   * Reapply global editor settings after restoring a note's saved EditorState.
+   * @returns {void}
+   */
+  applyCurrentEditorSettings() {
+    this.reconfigureTheme()
+    this.setLineNumberMode(this.lineNumberModeValue)
+    this.setVimMode(this.vimModeValue)
+    this.setReadOnly(this.readOnlyValue)
+    this.setCursorRecenterOnClick(this.cursorRecenterOnClickValue)
+    this.setTypewriterMode(this.typewriterModeValue)
   }
 
   /**
@@ -317,6 +594,31 @@ export default class extends Controller {
   scrollTo(top) {
     if (!this.editor) return
     this.editor.scrollDOM.scrollTop = top
+  }
+
+  /**
+   * Get the top visible line (1-based) for line-anchored scroll sync
+   * @returns {number}
+   */
+  getTopVisibleLine() {
+    if (!this.editor) return 1
+
+    const scrollTop = this.editor.scrollDOM.scrollTop
+    const block = this.editor.lineBlockAtHeight(scrollTop + 1)
+    return this.editor.state.doc.lineAt(block.from).number
+  }
+
+  /**
+   * Scroll so a line (1-based) is at the top of the viewport
+   * @param {number} n - Line number
+   */
+  scrollToLine(n) {
+    if (!this.editor) return
+
+    const doc = this.editor.state.doc
+    const line = Math.max(1, Math.min(n, doc.lines))
+    const block = this.editor.lineBlock(doc.line(line))
+    this.editor.scrollDOM.scrollTop = block.top
   }
 
   /**
@@ -473,17 +775,49 @@ export default class extends Controller {
     })
   }
 
+  // === Vim Mode ===
+
   /**
-   * Enable or disable vim keybindings
+   * Enable or disable vim mode live. Reconfigures the vim compartment; when
+   * enabling for the first time, registers the ex-commands and starts observing
+   * the vim sub-mode so the app can show a status indicator.
    * @param {boolean} enabled
    */
   setVimMode(enabled) {
     if (!this.editor) return
-
     this.vimModeValue = enabled
+
     this.editor.dispatch({
-      effects: vimCompartment.reconfigure(vimExtension(enabled))
+      effects: vimCompartment.reconfigure(createVimExtension(enabled))
     })
+
+    if (enabled) {
+      this.initVim()
+    } else {
+      // Announce that vim is off so the status indicator can hide.
+      this.dispatch("vim-mode", { detail: { enabled: false, mode: null } })
+    }
+  }
+
+  /**
+   * One-time-per-editor vim setup: register the FrankMD ex-commands and observe
+   * sub-mode changes. Safe to call again on re-enable (guards re-registration).
+   */
+  initVim() {
+    if (!this._vimObserver) {
+      // Give the app back the shortcuts it owns before vim can claim them.
+      configureVimKeys()
+      registerVimCommands({
+        // Ex-commands dispatch a Stimulus event the app controller maps to a
+        // FrankMD feature (save, close, finder, sidebar, next/prev, help).
+        onCommand: (command, args) => this.dispatch("vim-command", { detail: { command, args } })
+      })
+      this._vimObserver = observeVimMode(this.editor, {
+        onModeChange: (mode) => this.dispatch("vim-mode", { detail: { enabled: true, mode } })
+      })
+    }
+    // Emit the current mode immediately so the indicator shows on enable.
+    this.dispatch("vim-mode", { detail: { enabled: true, mode: "normal" } })
   }
 
   /**
@@ -500,6 +834,62 @@ export default class extends Controller {
     return newMode
   }
 
+  // === Task Lists (#203) ===
+
+  /**
+   * Toggle the [ ]/[x] marker of the task on a specific source line
+   * (preview click-to-toggle). No-op when the line is not a task item.
+   * Only the 3-char marker is replaced, so cursor positions elsewhere in the
+   * document are preserved exactly; the standard transaction keeps undo and
+   * autosave treating it as one normal edit.
+   * @param {number} lineNumber - Absolute source line (1-based)
+   */
+  toggleTaskAtLine(lineNumber) {
+    if (!this.editor) return
+
+    const doc = this.editor.state.doc
+    const number = Math.max(1, Math.min(lineNumber, doc.lines))
+    const line = doc.line(number)
+    const range = taskMarkerRange(line.text)
+    if (!range) return
+
+    this.editor.dispatch({
+      changes: { from: line.from + range.from, to: line.from + range.to, insert: range.insert }
+    })
+  }
+
+  /**
+   * Toggle the task marker on the current line (Ctrl+Enter shortcut), or turn
+   * the line into an unchecked task. A selection spanning multiple lines
+   * applies the same per-line rule to every selected line.
+   */
+  toggleTask() {
+    if (!this.editor) return
+
+    const { doc } = this.editor.state
+    const { from, to } = this.editor.state.selection.main
+    const firstLine = doc.lineAt(from).number
+    const lastLine = doc.lineAt(to).number
+
+    const changes = []
+    for (let number = firstLine; number <= lastLine; number++) {
+      const line = doc.line(number)
+      const range = taskMarkerRange(line.text)
+      if (range) {
+        // Surgical toggle: length-preserving, cursor positions map unchanged
+        changes.push({ from: line.from + range.from, to: line.from + range.to, insert: range.insert })
+      } else {
+        const replacement = applyTaskToggle(line.text)
+        if (replacement !== line.text) {
+          changes.push({ from: line.from, to: line.to, insert: replacement })
+        }
+      }
+    }
+    if (changes.length === 0) return
+
+    this.editor.dispatch({ changes })
+  }
+
   // === Typewriter Mode ===
 
   /**
@@ -511,6 +901,19 @@ export default class extends Controller {
 
     this.typewriterModeValue = enabled
     toggleTypewriter(this.editor, enabled)
+  }
+
+  /**
+   * Set whether a completed editor click recenters the cursor
+   * @param {boolean} enabled - Enable click recentering
+   */
+  setCursorRecenterOnClick(enabled) {
+    this.cursorRecenterOnClickValue = enabled
+    if (!this.editor) return
+
+    this.editor.dispatch({
+      effects: setCursorRecenterOnClick.of(enabled)
+    })
   }
 
   /**
@@ -555,6 +958,11 @@ export default class extends Controller {
     }
   }
 
+  refreshTypewriterLayout() {
+    if (!this.editor) return
+    refreshTypewriterViewLayout(this.editor)
+  }
+
   // === Read-only Mode ===
 
   /**
@@ -565,8 +973,33 @@ export default class extends Controller {
     if (!this.editor) return
 
     this.readOnlyValue = readOnly
+    this.applyReadOnlyState()
+  }
+
+  acquireReadOnlyLock() {
+    this._readOnlyLocks ??= new Set()
+    const token = {}
+    this._readOnlyLocks.add(token)
+    this.applyReadOnlyState()
+
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this._readOnlyLocks.delete(token)
+      this.applyReadOnlyState()
+    }
+  }
+
+  applyReadOnlyState() {
+    if (!this.editor) return
+
+    const readOnly = Boolean(this.readOnlyValue || this._readOnlyLocks?.size)
     this.editor.dispatch({
-      effects: readOnlyCompartment.reconfigure(EditorState.readOnly.of(readOnly))
+      effects: readOnlyCompartment.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly)
+      ])
     })
   }
 

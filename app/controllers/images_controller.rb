@@ -4,14 +4,21 @@ require "net/http"
 require "json"
 
 class ImagesController < ApplicationController
-  before_action :require_images_enabled, except: [ :status, :upload, :upload_base64, :search_google, :search_pinterest ]
+  GOOGLE_CSE_ENDPOINT = "https://www.googleapis.com/customsearch/v1"
+
+  include MediaStorageRecovery
+  before_action :recover_missing_upload_storage, only: [ :upload, :upload_base64, :import, :upload_to_s3, :upload_external_to_s3 ]
+  before_action :require_images_enabled, except: [ :status, :upload, :upload_base64, :import, :search_web, :search_google, :search_pinterest ]
 
   # GET /images/config
   def status
     cfg = Config.new
+    fallback = recover_media_storage(cfg)
     render json: {
       enabled: ImagesService.enabled?,
       s3_enabled: ImagesService.s3_enabled?,
+      media_storage_provider: cfg.get("media_storage_provider"),
+      media_storage_fallback: fallback,
       web_search_enabled: true,    # Uses DuckDuckGo/Bing (no API needed)
       google_enabled: google_api_configured?,  # Requires API keys
       pinterest_enabled: true,     # Uses DuckDuckGo with site filter (no API needed)
@@ -22,8 +29,22 @@ class ImagesController < ApplicationController
 
   # GET /images
   def index
-    images = ImagesService.list(search: params[:search])
-    render json: images
+    limit = params[:limit].present? ? params[:limit].to_i.clamp(1, 100) : 10
+    offset = params[:offset].present? ? [ params[:offset].to_i, 0 ].max : 0
+
+    images = ImagesService.list(search: params[:search], limit: limit, offset: offset)
+    total = ImagesService.count(search: params[:search])
+
+    render json: { images: images, total: total, limit: limit, offset: offset }
+  end
+
+  # DELETE /images/file/*path
+  def destroy
+    if ImagesService.delete(params[:path])
+      render json: { success: true }
+    else
+      render json: { error: "Image not found or could not be deleted" }, status: :unprocessable_entity
+    end
   end
 
   # GET /images/preview/*path
@@ -43,7 +64,7 @@ class ImagesController < ApplicationController
   def upload
     file = params[:file]
     resize = params[:resize].presence
-    upload_to_s3 = params[:upload_to_s3] == "true"
+    upload_to_s3 = params[:upload_to_s3]
 
     unless file.present?
       return render json: { error: t("errors.no_file_upload") }, status: :unprocessable_entity
@@ -58,6 +79,8 @@ class ImagesController < ApplicationController
       render json: { error: result[:error] || t("errors.upload_failed") }, status: :unprocessable_entity
     end
   rescue StandardError => e
+    return if recover_s3_upload(e)
+
     Rails.logger.error "File upload error: #{e.class} - #{e.message}"
     Rails.logger.error e.backtrace.first(10).join("\n")
     render json: { error: t("errors.upload_failed") }, status: :unprocessable_entity
@@ -79,6 +102,8 @@ class ImagesController < ApplicationController
       render json: { error: t("errors.failed_to_upload") }, status: :unprocessable_entity
     end
   rescue StandardError => e
+    return if recover_s3_upload(e)
+
     Rails.logger.error "S3 upload error: #{e.class} - #{e.message}"
     Rails.logger.error e.backtrace.first(10).join("\n")
     render json: { error: "#{e.class}: #{e.message}" }, status: :unprocessable_entity
@@ -103,8 +128,28 @@ class ImagesController < ApplicationController
       render json: { error: t("errors.failed_to_upload") }, status: :unprocessable_entity
     end
   rescue StandardError => e
+    return if recover_s3_upload(e)
+
     Rails.logger.error "External S3 upload error: #{e.class} - #{e.message}"
     render json: { error: "#{e.class}: #{e.message}" }, status: :unprocessable_entity
+  end
+
+  # POST /images/upload_base64
+  def import
+    result = ImagesService.import_image(
+      url: params[:url], path: params[:path], resize: parse_resize_ratio(params[:resize]),
+      s3_key: params[:s3_key], s3_prefix: params[:s3_prefix], upload_to_s3: params[:upload_to_s3]
+    )
+    if result[:url]
+      render json: result
+    else
+      render json: { error: result[:error] }, status: :unprocessable_entity
+    end
+  rescue StandardError => e
+    return if recover_s3_upload(e)
+
+    Rails.logger.error "Image import error: #{e.class} - #{e.message}"
+    render json: { error: t("errors.upload_failed") }, status: :unprocessable_entity
   end
 
   # POST /images/upload_base64
@@ -113,7 +158,7 @@ class ImagesController < ApplicationController
     data = params[:data].to_s
     mime_type = params[:mime_type].to_s
     filename = params[:filename].to_s
-    upload_to_s3 = params[:upload_to_s3] == true || params[:upload_to_s3] == "true"
+    upload_to_s3 = params[:upload_to_s3]
 
     if data.blank?
       return render json: { error: t("errors.no_image_data") }, status: :bad_request
@@ -133,6 +178,8 @@ class ImagesController < ApplicationController
       render json: { error: result[:error] || t("errors.upload_failed") }, status: :unprocessable_entity
     end
   rescue StandardError => e
+    return if recover_s3_upload(e)
+
     Rails.logger.error "Base64 upload error: #{e.class} - #{e.message}"
     Rails.logger.error e.backtrace.first(10).join("\n")
     render json: { error: "#{e.class}: #{e.message}" }, status: :unprocessable_entity
@@ -215,7 +262,7 @@ class ImagesController < ApplicationController
 
   def search_google_images(query, start = 0)
     cfg = Config.new
-    uri = URI("https://www.googleapis.com/customsearch/v1")
+    uri = URI(cfg.get("google_cse_endpoint").presence || GOOGLE_CSE_ENDPOINT)
     uri.query = URI.encode_www_form(
       key: cfg.get("google_api_key"),
       cx: cfg.get("google_cse_id"),

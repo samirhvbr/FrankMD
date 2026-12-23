@@ -2,8 +2,11 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
+vi.mock("lib/app_prompt", () => ({ appAlert: vi.fn().mockResolvedValue(undefined) }))
 import { Application } from "@hotwired/stimulus"
 import DragDropController from "../../../app/javascript/controllers/drag_drop_controller.js"
+import AppController from "../../../app/javascript/controllers/app_controller.js"
+import { appAlert } from "lib/app_prompt"
 
 // Mock window.t translation function
 global.window = global.window || {}
@@ -13,6 +16,8 @@ describe("DragDropController", () => {
   let application, controller, element
 
   beforeEach(() => {
+    vi.clearAllMocks()
+    appAlert.mockResolvedValue(undefined)
     document.body.innerHTML = `
       <div data-controller="drag-drop">
         <div data-drag-drop-target="tree" class="file-tree">
@@ -84,6 +89,57 @@ describe("DragDropController", () => {
         path: "folder1/file1.md",
         type: "file"
       })
+    })
+
+    it("drags the whole selection when the grabbed item is selected (#266)", () => {
+      const selection = [
+        { path: "folder1/file1.md", type: "file" },
+        { path: "notes.md", type: "file" },
+        { path: "folder2", type: "folder" }
+      ]
+      controller.getAppController = () => ({ getSelectedExplorerItems: () => selection })
+      const item = element.querySelector('[data-path="folder1/file1.md"]')
+
+      controller.onDragStart({ currentTarget: item, dataTransfer: { effectAllowed: null, setData: vi.fn() } })
+
+      expect(controller.draggedItems).toEqual(selection)
+    })
+
+    it("drags a single item when the grabbed item is not selected", () => {
+      controller.getAppController = () => ({ getSelectedExplorerItems: () => [{ path: "other.md", type: "file" }] })
+      const item = element.querySelector('[data-path="folder1/file1.md"]')
+
+      controller.onDragStart({ currentTarget: item, dataTransfer: { effectAllowed: null, setData: vi.fn() } })
+
+      expect(controller.draggedItems).toEqual([{ path: "folder1/file1.md", type: "file" }])
+    })
+
+    it("drags a single item when it is the only selection", () => {
+      controller.getAppController = () => ({ getSelectedExplorerItems: () => [{ path: "folder1/file1.md", type: "file" }] })
+      const item = element.querySelector('[data-path="folder1/file1.md"]')
+
+      controller.onDragStart({ currentTarget: item, dataTransfer: { effectAllowed: null, setData: vi.fn() } })
+
+      expect(controller.draggedItems).toEqual([{ path: "folder1/file1.md", type: "file" }])
+    })
+
+    it("excludes items covered by a selected ancestor folder (#266)", () => {
+      controller.getAppController = () => ({
+        getSelectedExplorerItems: () => [
+          { path: "notes.md", type: "file" },
+          { path: "folder1", type: "folder" },
+          { path: "folder1/file1.md", type: "file" },
+          { path: "folder1/subfolder", type: "folder" }
+        ]
+      })
+      const item = element.querySelector('[data-path="folder1"]')
+
+      controller.onDragStart({ currentTarget: item, dataTransfer: { effectAllowed: null, setData: vi.fn() } })
+
+      expect(controller.draggedItems).toEqual([
+        { path: "notes.md", type: "file" },
+        { path: "folder1", type: "folder" }
+      ])
     })
 
     it("sets dataTransfer data", () => {
@@ -365,7 +421,78 @@ describe("DragDropController", () => {
     })
   })
 
+  describe("isValidDropTarget()", () => {
+    it("accepts a folder outside the dragged set", () => {
+      controller.draggedItem = { path: "folder1/file1.md", type: "file" }
+      controller.draggedItems = [
+        { path: "folder1/file1.md", type: "file" },
+        { path: "notes.md", type: "file" }
+      ]
+      const folder = element.querySelector('[data-path="folder2"]')
+
+      expect(controller.isValidDropTarget(folder)).toBe(true)
+    })
+
+    it("rejects folders inside a dragged folder", () => {
+      controller.draggedItem = { path: "folder1", type: "folder" }
+      controller.draggedItems = [
+        { path: "folder1", type: "folder" },
+        { path: "notes.md", type: "file" }
+      ]
+      const subfolder = element.querySelector('[data-path="folder1/subfolder"]')
+
+      expect(controller.isValidDropTarget(subfolder)).toBe(false)
+    })
+
+    it("rejects the shared current parent of every dragged item", () => {
+      controller.draggedItem = { path: "folder1/file1.md", type: "file" }
+      controller.draggedItems = [
+        { path: "folder1/file1.md", type: "file" },
+        { path: "folder1/file2.md", type: "file" }
+      ]
+      const folder = element.querySelector('[data-path="folder1"]')
+
+      expect(controller.isValidDropTarget(folder)).toBe(false)
+    })
+
+    it("accepts a folder that holds only some of the dragged items", () => {
+      controller.draggedItem = { path: "folder1/file1.md", type: "file" }
+      controller.draggedItems = [
+        { path: "folder1/file1.md", type: "file" },
+        { path: "folder1/file2.md", type: "file" },
+        { path: "notes.md", type: "file" }
+      ]
+      const folder = element.querySelector('[data-path="folder1"]')
+
+      expect(controller.isValidDropTarget(folder)).toBe(true)
+    })
+  })
+
   describe("onDrop()", () => {
+    it("moves every dragged item of a multi-selection (#266)", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        statusCode: 200,
+        headers: new Headers({ "content-type": "text/vnd.turbo-stream.html" }),
+        text: Promise.resolve("")
+      })
+      controller.draggedItem = { path: "folder1/file1.md", type: "file" }
+      controller.draggedItems = [
+        { path: "folder1/file1.md", type: "file" },
+        { path: "folder1/file2.md", type: "file" }
+      ]
+      const folder = element.querySelector('[data-path="folder2"]')
+
+      await controller.onDrop({ preventDefault: () => {}, stopPropagation: () => {}, currentTarget: folder })
+
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+      const urls = global.fetch.mock.calls.map((call) => call[0])
+      expect(urls).toContain("/notes/folder1/file1.md/rename")
+      expect(urls).toContain("/notes/folder1/file2.md/rename")
+      const bodies = global.fetch.mock.calls.map((call) => JSON.parse(call[1].body).new_path)
+      expect(bodies).toEqual(["folder2/file1.md", "folder2/file2.md"])
+    })
+
     it("prevents default and stops propagation", async () => {
       controller.draggedItem = { path: "folder1/file1.md", type: "file" }
       const folder = element.querySelector('[data-path="folder2"]')
@@ -379,7 +506,6 @@ describe("DragDropController", () => {
 
       // Mock fetch to reject (we'll test the API call separately)
       global.fetch = vi.fn().mockRejectedValue(new Error("test"))
-      global.alert = vi.fn()
 
       await controller.onDrop(event)
 
@@ -427,6 +553,44 @@ describe("DragDropController", () => {
   })
 
   describe("onDropToRoot()", () => {
+    it("moves nested items to the root and skips items already there (#266)", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        statusCode: 200,
+        headers: new Headers({ "content-type": "text/vnd.turbo-stream.html" }),
+        text: Promise.resolve("")
+      })
+      controller.draggedItem = { path: "folder1/file1.md", type: "file" }
+      controller.draggedItems = [
+        { path: "folder1/file1.md", type: "file" },
+        { path: "rootnote.md", type: "file" }
+      ]
+
+      await controller.onDropToRoot({ preventDefault: () => {}, stopPropagation: () => {} })
+
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+      expect(global.fetch.mock.calls[0][0]).toBe("/notes/folder1/file1.md/rename")
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body).new_path).toBe("file1.md")
+    })
+
+    it("stops moving the group after the first failure", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        statusCode: 422,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: Promise.resolve({ error: "already exists" })
+      })
+      controller.draggedItem = { path: "folder1/file1.md", type: "file" }
+      controller.draggedItems = [
+        { path: "folder1/file1.md", type: "file" },
+        { path: "folder1/file2.md", type: "file" }
+      ]
+
+      await controller.onDropToRoot({ preventDefault: () => {}, stopPropagation: () => {} })
+
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
     it("clears active row highlight", async () => {
       controller.draggedItem = { path: "folder1/file1.md", type: "file" }
       const folder = element.querySelector('[data-path="folder2"]')
@@ -494,13 +658,66 @@ describe("DragDropController", () => {
       })
     })
 
-    it("alerts on error", async () => {
+    it("opens the destination folder and its ancestors before posting", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        statusCode: 200,
+        headers: new Headers({ "content-type": "text/vnd.turbo-stream.html" }),
+        text: Promise.resolve("")
+      })
+      const expandedFolders = new Set(["unrelated"])
+      const app = Object.create(AppController.prototype)
+      app.expandedFolders = expandedFolders
+      app.hasFileTreeTarget = false
+      controller.getAppController = () => app
+
+      await controller.moveItem("file1.md", "folder2/sub/deep/file1.md", "file")
+
+      expect(Array.from(expandedFolders).sort()).toEqual([
+        "folder2",
+        "folder2/sub",
+        "folder2/sub/deep",
+        "unrelated"
+      ])
+      expect(global.fetch).toHaveBeenCalled()
+    })
+
+    it("shows an app alert on error", async () => {
       global.fetch = vi.fn().mockRejectedValue(new Error("Network error"))
-      global.alert = vi.fn()
 
       await controller.moveItem("folder1/file1.md", "folder2/file1.md", "file")
 
-      expect(global.alert).toHaveBeenCalledWith("Network error")
+      expect(appAlert).toHaveBeenCalledWith("Network error")
+    })
+
+    it("does not move an active file when its local draft cannot be persisted", async () => {
+      const autosave = { prepareForTransition: vi.fn(() => ({ ok: false, error: new Error("storage unavailable") })) }
+      global.fetch = vi.fn()
+      controller.getAppController = () => ({
+        currentFile: "folder1/file1.md",
+        getAutosaveController: () => autosave
+      })
+      await controller.moveItem("folder1/file1.md", "folder2/file1.md", "file")
+
+      expect(global.fetch).not.toHaveBeenCalled()
+      expect(autosave.prepareForTransition).toHaveBeenCalledOnce()
+    })
+
+    it("resumes active autosave if a move request fails", async () => {
+      const resumeAfterTransition = vi.fn()
+      const autosave = {
+        prepareForTransition: vi.fn(() => ({ ok: true })),
+        resumeAfterTransition
+      }
+      controller.getAppController = () => ({
+        currentFile: "folder1/file1.md",
+        getAutosaveController: () => autosave
+      })
+      global.fetch = vi.fn().mockRejectedValue(new Error("Network error"))
+
+      await controller.moveItem("folder1/file1.md", "folder2/file1.md", "file")
+
+      expect(resumeAfterTransition).toHaveBeenCalledOnce()
     })
   })
 

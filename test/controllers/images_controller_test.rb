@@ -86,6 +86,7 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
       # Stub Config to return our test images path
       @config_stub = stub("config")
       @config_stub.stubs(:get).returns(nil)
+      @config_stub.stubs(:get).with("media_storage_provider").returns("local")
       @config_stub.stubs(:get).with("images_path").returns(@temp_dir.to_s)
       @config_stub.stubs(:feature_available?).returns(false)
       @config_stub.stubs(:feature_available?).with(:local_images).returns(true)
@@ -122,15 +123,18 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
       assert_equal true, data["enabled"]
     end
 
-    test "index returns list of images" do
+    test "index returns list of images with pagination metadata" do
       create_test_image("photo1.jpg")
       create_test_image("photo2.png")
 
       get images_url, as: :json
       assert_response :success
 
-      images = JSON.parse(response.body)
-      assert_equal 2, images.length
+      data = JSON.parse(response.body)
+      assert_equal 2, data["images"].length
+      assert_equal 2, data["total"]
+      assert_equal 10, data["limit"]
+      assert_equal 0, data["offset"]
     end
 
     test "index filters by search" do
@@ -140,9 +144,34 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
       get images_url, params: { search: "cat" }, as: :json
       assert_response :success
 
-      images = JSON.parse(response.body)
-      assert_equal 1, images.length
-      assert_equal "cat.jpg", images[0]["name"]
+      data = JSON.parse(response.body)
+      assert_equal 1, data["images"].length
+      assert_equal "cat.jpg", data["images"][0]["name"]
+      assert_equal 1, data["total"]
+    end
+
+    test "index honors limit and offset params" do
+      5.times { |i| create_test_image("photo#{i}.jpg") }
+
+      get images_url, params: { limit: 2, offset: 2 }, as: :json
+      assert_response :success
+
+      data = JSON.parse(response.body)
+      assert_equal 2, data["images"].length
+      assert_equal 5, data["total"]
+      assert_equal 2, data["limit"]
+      assert_equal 2, data["offset"]
+    end
+
+    test "index clamps an oversized limit and a negative offset" do
+      create_test_image("photo.jpg")
+
+      get images_url, params: { limit: 500, offset: -10 }, as: :json
+      assert_response :success
+
+      data = JSON.parse(response.body)
+      assert_equal 100, data["limit"]
+      assert_equal 0, data["offset"]
     end
 
     test "preview serves image file" do
@@ -155,6 +184,21 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
     test "preview returns 404 for non-existent image" do
       get image_preview_url(path: "nonexistent.jpg")
       assert_response :not_found
+    end
+
+    test "destroy deletes an image and returns success" do
+      path = create_test_image("delete_me.png")
+
+      delete "/images/file/delete_me.png", as: :json
+      assert_response :success
+      assert_equal true, JSON.parse(response.body)["success"]
+      refute path.exist?
+    end
+
+    test "destroy returns 422 for a non-existent image" do
+      delete "/images/file/nope.png", as: :json
+      assert_response :unprocessable_entity
+      assert JSON.parse(response.body)["error"].present?
     end
 
     test "upload saves file to notes/images directory" do
@@ -235,16 +279,8 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
       # S3 is not configured in this test class
       post "/images/upload", params: { file: file, upload_to_s3: "true" }
 
-      # Should still succeed by falling back to local storage
-      # because upload_to_s3 only works when s3_enabled? is true
-      assert_response :success
-      data = JSON.parse(response.body)
-      assert data["url"].start_with?("images/")
-
-      # Clean up
-      notes_path = Pathname.new(ENV.fetch("NOTES_PATH", Rails.root.join("notes")))
-      created_file = notes_path.join(data["url"])
-      FileUtils.rm_f(created_file) if created_file.exist?
+      assert_response :unprocessable_entity
+      assert_includes response.parsed_body["error"], "conflicts"
     end
 
     test "upload_base64 saves base64 image data to notes/images" do
@@ -335,6 +371,7 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
 
       @config_stub = stub("config")
       @config_stub.stubs(:get).returns(nil)
+      @config_stub.stubs(:get).with("media_storage_provider").returns("s3")
       @config_stub.stubs(:get).with("images_path").returns(@temp_dir.to_s)
       @config_stub.stubs(:get).with("aws_access_key_id").returns("test-key")
       @config_stub.stubs(:get).with("aws_secret_access_key").returns("test-secret")
@@ -399,7 +436,7 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
       stub_request(:get, "https://example.com/photo.jpg")
         .to_return(
           status: 200,
-          body: "fake image bytes",
+          body: tiny_jpeg,
           headers: { "Content-Type" => "image/jpeg" }
         )
 
@@ -437,6 +474,7 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
 
       @config_stub = stub("config")
       @config_stub.stubs(:get).returns(nil)
+      @config_stub.stubs(:get).with("media_storage_provider").returns("local")
       @config_stub.stubs(:get).with("images_path").returns(@temp_dir.to_s)
       @config_stub.stubs(:get).with("google_api_key").returns("test-google-key")
       @config_stub.stubs(:get).with("google_cse_id").returns("test-cse-id")
@@ -531,6 +569,35 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
       assert_equal 42, data["total"]
     end
 
+    test "search_google calls Google when google_cse_endpoint is unset" do
+      stub = stub_request(:get, "https://www.googleapis.com/customsearch/v1")
+        .with(query: hash_including("cx" => "test-cse-id", "q" => "landscape"))
+        .to_return(status: 200, body: { "items" => [] }.to_json, headers: { "Content-Type" => "application/json" })
+
+      get "/images/search_google", params: { q: "landscape" }, as: :json
+      assert_response :success
+      assert_requested stub
+    end
+
+    test "search_google uses google_cse_endpoint when set" do
+      @config_stub.stubs(:get).with("google_cse_endpoint").returns("http://search.example.test/customsearch/v1")
+      stub = stub_request(:get, "http://search.example.test/customsearch/v1")
+        .with(query: hash_including("key" => "test-google-key", "cx" => "test-cse-id", "q" => "landscape", "searchType" => "image"))
+        .to_return(
+          status: 200,
+          body: { "items" => [ { "link" => "https://example.com/a.jpg", "title" => "A", "displayLink" => "example.com" } ] }.to_json,
+          headers: { "Content-Type" => "application/json" }
+        )
+
+      get "/images/search_google", params: { q: "landscape" }, as: :json
+      assert_response :success
+      assert_requested stub
+      assert_not_requested :get, /googleapis\.com/
+
+      data = JSON.parse(response.body)
+      assert_equal "https://example.com/a.jpg", data["images"][0]["url"]
+    end
+
     test "search_google handles API error response" do
       stub_request(:get, /googleapis\.com\/customsearch\/v1/)
         .to_return(
@@ -613,6 +680,7 @@ class ImagesControllerTest < ActionDispatch::IntegrationTest
       # Stub Config to return nil for images_path (disabled)
       @config_stub = stub("config")
       @config_stub.stubs(:get).returns(nil)
+      @config_stub.stubs(:get).with("media_storage_provider").returns("local")
       @config_stub.stubs(:feature_available?).returns(false)
       @config_stub.stubs(:ui_settings).returns({})
       @config_stub.stubs(:upload_extensions).returns([ ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp" ])

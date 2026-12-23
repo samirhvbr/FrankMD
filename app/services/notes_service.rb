@@ -1,8 +1,16 @@
 # frozen_string_literal: true
 
+require "digest"
+
 class NotesService
   class NotFoundError < StandardError; end
   class InvalidPathError < StandardError; end
+  class AlreadyExistsError < InvalidPathError; end
+  class RevisionConflictError < StandardError; end
+
+  MAX_SEARCH_FILE_BYTES = 5 * 1024 * 1024
+  SEARCH_REGEX_TIMEOUT = 0.5
+  FILESYSTEM_LOCK_FILENAME = ".frankmd-filesystem.lock"
 
   def initialize(base_path: nil)
     @base_path = Pathname.new(base_path || ENV.fetch("NOTES_PATH", Rails.root.join("notes")))
@@ -10,7 +18,7 @@ class NotesService
   end
 
   def list_tree
-    build_tree(@base_path)
+    with_filesystem_lock(File::LOCK_SH) { build_tree(@base_path) }
   end
 
   def read(path)
@@ -21,47 +29,118 @@ class NotesService
   end
 
   def write(path, content)
-    full_path = safe_path(path, must_exist: false)
-    FileUtils.mkdir_p(full_path.dirname)
-    atomic_write(full_path, content)
+    with_filesystem_lock do
+      full_path = safe_path(path, must_exist: false)
+      FileUtils.mkdir_p(full_path.dirname)
+      atomic_write(full_path, content)
+    end
     true
   end
 
-  def delete(path)
-    full_path = safe_path(path)
-    raise NotFoundError, "Note not found: #{path}" unless full_path.file?
+  # Create a note without replacing a file another request created first.
+  # The temporary file and final path share a filesystem, and hard-linking the
+  # completed temporary file makes the destination appear atomically only when
+  # it does not already exist.
+  def create(path, content)
+    with_filesystem_lock do
+      full_path = safe_path(path, must_exist: false)
+      FileUtils.mkdir_p(full_path.dirname)
+      raise AlreadyExistsError, "Destination already exists: #{path}" if path_exists?(full_path)
 
-    full_path.delete
+      atomic_create(full_path, content)
+    end
     true
+  end
+
+  # Update an existing note without creating missing parent directories. This
+  # keeps stale autosave requests from recreating a moved or deleted note.
+  def update(path, content, expected_revision: nil)
+    with_filesystem_lock do
+      full_path = safe_path(path)
+      raise NotFoundError, "Note not found: #{path}" unless full_path.file?
+
+      # Keep the revision check and the write in one lock scope so a
+      # cooperating FrankMD writer cannot slip between them. Without an
+      # expected revision the write stays last-write-wins (legacy callers).
+      if expected_revision.present? && Digest::SHA256.file(full_path.to_s).hexdigest != expected_revision.to_s
+        raise RevisionConflictError, "Note has changed: #{path}"
+      end
+
+      atomic_write(full_path, content)
+    end
+    true
+  end
+
+  def delete(path, expected_revision: nil)
+    with_recent_files_lock do
+      with_filesystem_lock do
+        full_path = safe_path(path)
+        raise NotFoundError, "Note not found: #{path}" unless full_path.file?
+
+        # Keep the revision check and removal in one lock scope so a cooperating
+        # FrankMD writer cannot change the note between the check and deletion.
+        if !expected_revision.nil? && Digest::SHA256.file(full_path.to_s).hexdigest != expected_revision
+          raise RevisionConflictError, "Note has changed: #{path}"
+        end
+
+        full_path.delete
+      end
+      update_recent_files { |history| history.remove(path) }
+      true
+    end
   end
 
   def rename(old_path, new_path)
-    old_full = safe_path(old_path)
-    new_full = safe_path(new_path, must_exist: false)
+    with_recent_files_lock do
+      with_filesystem_lock do
+        old_full = safe_path(old_path)
+        new_full = safe_path(new_path, must_exist: false)
 
-    raise NotFoundError, "Note not found: #{old_path}" unless old_full.exist?
+        raise NotFoundError, "Note not found: #{old_path}" unless old_full.exist?
+        raise AlreadyExistsError, "Destination already exists: #{new_path}" if path_exists?(new_full)
 
-    FileUtils.mkdir_p(new_full.dirname)
-    FileUtils.mv(old_full, new_full)
-    true
+        FileUtils.mkdir_p(new_full.dirname)
+        begin
+          # The destination check and move run under a lock shared by every
+          # FrankMD instance using this NOTES_PATH. FileUtils.mv preserves the
+          # atomic same-filesystem rename and its copy/remove fallback for EXDEV.
+          FileUtils.mv(old_full, new_full)
+        rescue Errno::EEXIST, Errno::ENOTEMPTY, Errno::EISDIR
+          raise AlreadyExistsError, "Destination already exists: #{new_path}"
+        end
+      end
+      update_recent_files { |history| history.remap(old_path, new_path) }
+      true
+    end
   end
 
   def create_folder(path)
-    full_path = safe_path(path, must_exist: false)
-    FileUtils.mkdir_p(full_path)
+    with_filesystem_lock do
+      full_path = safe_path(path, must_exist: false)
+      raise AlreadyExistsError, "Destination already exists: #{path}" if path_exists?(full_path)
+
+      FileUtils.mkdir_p(full_path.dirname)
+      begin
+        Dir.mkdir(full_path)
+      rescue Errno::EEXIST
+        raise AlreadyExistsError, "Destination already exists: #{path}"
+      end
+    end
     true
   end
 
   def delete_folder(path)
-    full_path = safe_path(path)
-    raise NotFoundError, "Folder not found: #{path}" unless full_path.directory?
+    with_recent_files_lock do
+      with_filesystem_lock do
+        full_path = safe_path(path)
+        raise NotFoundError, "Folder not found: #{path}" unless full_path.directory?
+        raise InvalidPathError, "Cannot delete notes root" if full_path.cleanpath == @base_path.cleanpath
 
-    if full_path.children.any?
-      raise InvalidPathError, "Folder not empty: #{path}"
+        FileUtils.remove_entry_secure(full_path.to_s)
+      end
+      update_recent_files { |history| history.remove(path) }
+      true
     end
-
-    full_path.rmdir
-    true
   end
 
   def exists?(path)
@@ -84,11 +163,13 @@ class NotesService
   def search_content(query, context_lines: 3, max_results: 50)
     return [] if query.blank?
 
-    # Try to compile as regex, fall back to escaped literal
+    # Try to compile as regex, fall back to escaped literal.
     regex = begin
-      Regexp.new(query, Regexp::IGNORECASE)
+      Regexp.new(query, Regexp::IGNORECASE, timeout: SEARCH_REGEX_TIMEOUT)
+    rescue Regexp::TimeoutError
+      return []
     rescue RegexpError
-      Regexp.new(Regexp.escape(query), Regexp::IGNORECASE)
+      Regexp.new(Regexp.escape(query), Regexp::IGNORECASE, timeout: SEARCH_REGEX_TIMEOUT)
     end
 
     results = []
@@ -137,12 +218,123 @@ class NotesService
     end
   end
 
+  def atomic_create(full_path, content)
+    tmp = full_path.dirname.join(".#{full_path.basename}.#{SecureRandom.hex(6)}.tmp")
+    begin
+      File.open(tmp.to_s, File::WRONLY | File::CREAT | File::EXCL, 0o666) do |file|
+        file.write(content)
+      end
+      begin
+        link_without_replacing(tmp, full_path)
+      rescue Errno::EPERM, Errno::EOPNOTSUPP, Errno::ENOTSUP, Errno::EXDEV
+        # Some filesystems prohibit hard links. The shared NOTES_PATH lock
+        # keeps cooperating FrankMD instances from racing this atomic rename.
+        rename_without_replacing(tmp, full_path)
+      end
+    ensure
+      tmp.delete if tmp.exist?
+    end
+  end
+
+  def link_without_replacing(source, destination)
+    File.link(source.to_s, destination.to_s)
+  rescue Errno::EEXIST
+    raise AlreadyExistsError, "Destination already exists: #{destination.relative_path_from(@base_path)}"
+  end
+
+  def rename_without_replacing(source, destination)
+    if path_exists?(destination)
+      raise AlreadyExistsError, "Destination already exists: #{destination.relative_path_from(@base_path)}"
+    end
+
+    File.rename(source.to_s, destination.to_s)
+  rescue Errno::EEXIST, Errno::ENOTEMPTY, Errno::EISDIR
+    raise AlreadyExistsError, "Destination already exists: #{destination.relative_path_from(@base_path)}"
+  end
+
+  def path_exists?(path)
+    path.exist? || path.symlink?
+  end
+
+  # Serialize filesystem mutations and tree reads across cooperating FrankMD
+  # instances that share NOTES_PATH. The hidden lock file lives there so
+  # instances with different Rails tmp directories still coordinate. If the
+  # notes directory is read-only, tree reads fall back to a per-app tmp lock;
+  # mutations against that directory will fail at their filesystem operation.
+  # External sync tools and writers that ignore advisory locks do not coordinate.
+  def with_filesystem_lock(mode = File::LOCK_EX)
+    notes_root = @base_path.realpath.to_s
+    lock = shared_filesystem_lock(notes_root, mode)
+    lock ||= open_local_filesystem_lock(notes_root)
+    with_locked_file(lock, mode) { yield }
+  end
+
+  # Open the shared NOTES_PATH lock, degrading to nil (so the caller falls back
+  # to the local lock) when it cannot be opened at all — a read-only mount, a
+  # symlinked/ELOOP lock path, ENOSPC, etc. A lock-file problem must not crash
+  # tree reads or mutations; the underlying filesystem op still enforces its own
+  # errors.
+  def shared_filesystem_lock(notes_root, mode)
+    open_filesystem_lock(shared_filesystem_lock_path(notes_root), mode)
+  rescue SystemCallError
+    nil
+  end
+
+  def shared_filesystem_lock_path(notes_root)
+    Pathname.new(notes_root).join(FILESYSTEM_LOCK_FILENAME)
+  end
+
+  def open_filesystem_lock(path, mode = File::LOCK_EX)
+    flags = File::RDWR | File::CREAT
+    flags |= File::NOFOLLOW if File.const_defined?(:NOFOLLOW)
+    File.open(path, flags, 0o600)
+  rescue Errno::EACCES, Errno::EROFS
+    return nil unless mode == File::LOCK_SH
+
+    flags = File::RDONLY
+    flags |= File::NOFOLLOW if File.const_defined?(:NOFOLLOW)
+    begin
+      File.open(path, flags)
+    rescue Errno::EACCES, Errno::EROFS, Errno::ENOENT
+      nil
+    end
+  end
+
+  def open_local_filesystem_lock(notes_root)
+    lock_id = Digest::SHA256.hexdigest(notes_root)
+    lock_dir = local_lock_root.join("frankmd_filesystem_locks", lock_id)
+    FileUtils.mkdir_p(lock_dir, mode: 0o700)
+
+    flags = File::RDWR | File::CREAT
+    flags |= File::NOFOLLOW if File.const_defined?(:NOFOLLOW)
+    File.open(lock_dir.join("notes.lock"), flags, 0o600)
+  end
+
+  def local_lock_root
+    Rails.root.join("tmp")
+  end
+
+  def with_locked_file(lock, mode)
+    locked = false
+    begin
+      lock.flock(mode)
+      locked = true
+      yield
+    ensure
+      begin
+        lock.flock(File::LOCK_UN) if locked
+      ensure
+        lock.close
+      end
+    end
+  end
+
   # Collect files sorted by modification time (for file finder/tree display)
   def collect_markdown_files(dir)
     files = []
     return files unless dir.directory?
 
-    dir.children.sort_by { |p| -p.mtime.to_i }.each do |entry|
+    dir.children.reject(&:symlink?).sort_by { |p| -p.mtime.to_i }.each do |entry|
       next if entry.basename.to_s.start_with?(".")
 
       if entry.directory?
@@ -161,6 +353,7 @@ class NotesService
     return unless dir.directory?
 
     dir.children.each do |entry|
+      next if entry.symlink?
       next if entry.basename.to_s.start_with?(".")
 
       if entry.directory?
@@ -172,6 +365,8 @@ class NotesService
   end
 
   def search_file(file_path, regex, context_lines, max_matches)
+    return [] if file_path.size > MAX_SEARCH_FILE_BYTES
+
     matches = []
     # scrub replaces invalid UTF-8 bytes with the replacement character, so a
     # single Latin-1/binary .md file cannot raise "invalid byte sequence in
@@ -199,14 +394,41 @@ class NotesService
     end
 
     matches
-  rescue SystemCallError
+  rescue SystemCallError, Regexp::TimeoutError
     # File vanished between listing and read (TOCTOU), or another I/O error —
     # skip this file rather than failing the whole search.
     []
   end
 
+  def with_recent_files_lock
+    return yield unless @base_path.join(Config::CONFIG_FILE).file?
+
+    entered = false
+    Config.new(base_path: @base_path).synchronize do
+      entered = true
+      yield
+    end
+  rescue SystemCallError => e
+    raise if entered
+
+    Rails.logger.warn("Cannot lock recent history: #{e.message}")
+    yield
+  end
+
+  def update_recent_files
+    return unless @base_path.join(Config::CONFIG_FILE).file?
+
+    saved = yield RecentFilesService.new(config: Config.new(base_path: @base_path))
+    Rails.logger.warn("Unable to save recent files") unless saved
+  rescue SystemCallError, ArgumentError => e
+    Rails.logger.warn("Unable to update recent files: #{e.message}")
+  end
+
   def safe_path(path, must_exist: true)
     full_path = PathSafety.contain(@base_path, path)
+    if full_path == @base_path.join(Config::LOCK_FILE).cleanpath
+      raise InvalidPathError, "Reserved application path"
+    end
     raise InvalidPathError, "Invalid path: #{path}" if full_path.nil?
 
     if must_exist && !full_path.exist?
@@ -216,40 +438,36 @@ class NotesService
     full_path
   end
 
-  # Special files that are shown even though they start with a dot
-  VISIBLE_DOTFILES = %w[.fed].freeze
-
   def build_tree(dir, relative_base = @base_path)
     # Keep folders in stable alphabetical order so drag/drop updates inside a folder
     # do not reorder it in the Explorer due to mtime changes.
-    # Skip broken symlinks (exist? follows links and returns false when the target is missing)
-    # so a single dangling link does not take the whole tree down.
-    entries = dir.children.select(&:exist?).sort_by do |p|
-      if p.directory?
-        [ 0, p.basename.to_s.downcase ]
-      else
-        [ 1, -p.mtime.to_i ]
+    # History writes replace .fed atomically. Ignore hidden temporary files before
+    # reading metadata, and tolerate a visible file removed by an external writer.
+    entries = dir.children.filter_map do |entry|
+      next if entry.basename.to_s.start_with?(".")
+      begin
+        stat = entry.lstat
+        [ entry, stat ] unless stat.symlink?
+      rescue Errno::ENOENT, Errno::ENOTDIR
+        nil
       end
-    end
+    end.sort_by { |entry, stat| stat.directory? ? [ 0, entry.basename.to_s.downcase ] : [ 1, -stat.mtime.to_i ] }
 
-    entries.filter_map do |entry|
+    entries.filter_map do |entry, stat|
       basename = entry.basename.to_s
       relative_path = entry.relative_path_from(relative_base).to_s
 
-      # Skip hidden files except for special ones
-      if basename.start_with?(".")
-        # Allow specific dotfiles at the root level
-        next unless dir == @base_path && VISIBLE_DOTFILES.include?(basename)
+      # These root-level folders are managed media storage, presented in the
+      # Library workspace instead of the Markdown Explorer. Same-named folders
+      # below the root remain ordinary user folders. A root folder that still
+      # contains Markdown anywhere beneath it is user content and stays
+      # visible (pre-existing note folders named images/ or videos/).
+      if dir == @base_path && stat.directory? && %w[images videos].include?(basename) &&
+         entry.glob("**/*.md").empty?
+        next
+      end
 
-        # Show .fed as a config file
-        {
-          name: basename,
-          path: relative_path,
-          type: "file",
-          file_type: "config",
-          mtime: entry.mtime.to_i
-        }
-      elsif entry.directory?
+      if stat.directory?
         {
           name: basename,
           path: relative_path,
@@ -262,9 +480,11 @@ class NotesService
           path: relative_path,
           type: "file",
           file_type: "markdown",
-          mtime: entry.mtime.to_i
+          mtime: stat.mtime.to_i
         }
       end
     end
+  rescue Errno::ENOENT, Errno::ENOTDIR
+    []
   end
 end

@@ -40,6 +40,7 @@ const FORWARD_ENV: &[&str] = &[
     "YOUTUBE_API_KEY",
     "GOOGLE_API_KEY",
     "GOOGLE_CSE_ID",
+    "GOOGLE_CSE_ENDPOINT",
     "AI_PROVIDER",
     "AI_MODEL",
     "OLLAMA_API_BASE",
@@ -52,6 +53,8 @@ const FORWARD_ENV: &[&str] = &[
     "GEMINI_MODEL",
     "OPENAI_API_KEY",
     "OPENAI_MODEL",
+    "CHEAPERINFERENCE_API_KEY",
+    "CHEAPERINFERENCE_MODEL",
     "IMAGE_GENERATION_MODEL",
     "FRANKMD_LOCALE",
 ];
@@ -263,6 +266,16 @@ fn ensure_container(notes: &Path) -> Result<(), String> {
         ));
         args.push("-e".into());
         args.push("IMAGES_PATH=/data/images".into());
+    }
+
+    // Omarchy keeps the active theme under XDG state; mounted read-only so
+    // FrankMD can follow it, exactly like `fed`.
+    if let Some(state) = home_dir().and_then(|h| existing_dir(h.join(".local/state/omarchy/current"))) {
+        args.push("--mount".into());
+        args.push(format!(
+            "type=bind,source={},target=/home/rails/.local/state/omarchy/current,readonly",
+            state.to_string_lossy()
+        ));
     }
 
     for var in FORWARD_ENV {

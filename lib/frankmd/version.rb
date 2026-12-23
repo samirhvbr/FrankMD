@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module FrankMD
-  VERSION = "0.7.0"
+  VERSION = "1.16.2"
 end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+
 class Note
   include ActiveModel::Model
   include ActiveModel::Attributes
@@ -68,12 +70,40 @@ class Note
     service.read(normalized_path)
   end
 
-  def save
+  # A content identity that remains stable across reads without relying on
+  # filesystem timestamps or size, neither of which uniquely identify content.
+  def revision
+    Digest::SHA256.hexdigest(content.to_s)
+  end
+
+  def save(existing_only: false, create_only: false, expected_revision: nil)
+    if expected_revision.present? && !existing_only
+      raise ArgumentError, "expected_revision only applies to existing_only saves"
+    end
     return false unless valid?
-    service.write(normalized_path, content || "")
+    if existing_only
+      service.update(normalized_path, content || "", expected_revision: expected_revision)
+    elsif create_only
+      service.create(normalized_path, content || "")
+    else
+      service.write(normalized_path, content || "")
+    end
     true
+  rescue NotesService::RevisionConflictError
+    errors.add(
+      :base,
+      :revision_conflict,
+      message: I18n.t("errors.note_save_conflict")
+    )
+    false
+  rescue NotesService::AlreadyExistsError
+    errors.add(:base, I18n.t("errors.note_already_exists"))
+    false
   rescue NotesService::InvalidPathError => e
     errors.add(:path, e.message)
+    false
+  rescue NotesService::NotFoundError
+    errors.add(:base, I18n.t("errors.note_not_found"))
     false
   rescue Errno::EACCES, Errno::EPERM
     errors.add(:base, I18n.t("errors.permission_denied"))
@@ -83,9 +113,16 @@ class Note
     false
   end
 
-  def destroy
-    service.delete(normalized_path)
+  def destroy(expected_revision: nil)
+    service.delete(normalized_path, expected_revision: expected_revision)
     true
+  rescue NotesService::RevisionConflictError
+    errors.add(
+      :base,
+      :revision_conflict,
+      message: I18n.t("errors.note_changed_since_loaded")
+    )
+    false
   rescue NotesService::NotFoundError
     errors.add(:base, I18n.t("errors.note_not_found"))
     false
@@ -100,11 +137,18 @@ class Note
     false
   end
 
+  def revision_conflict?
+    errors.details.fetch(:base, []).any? { |error| error[:error] == :revision_conflict }
+  end
+
   def rename(new_path)
     new_path = self.class.normalize_path(new_path)
     service.rename(normalized_path, new_path)
     self.path = new_path
     true
+  rescue NotesService::AlreadyExistsError
+    errors.add(:path, I18n.t("errors.note_already_exists"))
+    false
   rescue NotesService::NotFoundError
     errors.add(:base, I18n.t("errors.note_not_found"))
     false

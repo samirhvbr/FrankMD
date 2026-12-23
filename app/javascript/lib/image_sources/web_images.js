@@ -2,7 +2,8 @@
 // Handles searching for images via web search API
 
 import { get, post } from "@rails/request.js"
-import { escapeHtml } from "lib/text_utils"
+import { escapeHtml, isSafeImageUrl } from "lib/text_utils"
+import { imagePickerSearchResultMessage, imagePickerText } from "lib/image_sources/image_picker_text"
 
 export class WebImageSource {
   constructor() {
@@ -15,7 +16,7 @@ export class WebImageSource {
 
   async search(query) {
     if (!query) {
-      return { error: "Please enter search keywords" }
+      return { error: imagePickerText("search_keywords_required", {}, "Please enter search keywords") }
     }
 
     try {
@@ -31,24 +32,28 @@ export class WebImageSource {
       return {
         images: this.results,
         message: this.results.length === 0
-          ? (data.note || "No images found")
-          : `Found ${this.results.length} images - click to select`
+          ? (data.note || imagePickerText("no_images_found", {}, "No images found"))
+          : imagePickerSearchResultMessage(this.results.length)
       }
     } catch (error) {
       console.error("Web search error:", error)
       this.results = []
-      return { error: "Search failed. Please try again." }
+      return { error: imagePickerText("search_failed", {}, "Search failed. Please try again.") }
     }
   }
 
   renderGrid(container, onSelectAction) {
     if (!this.results || this.results.length === 0) {
-      container.innerHTML = '<div class="col-span-4 text-center text-[var(--theme-text-muted)] py-8">No images found</div>'
+      const message = escapeHtml(imagePickerText("no_images_found", {}, "No images found"))
+      container.innerHTML = `<div class="col-span-4 text-center text-[var(--theme-text-muted)] py-8">${message}</div>`
       return
     }
 
     container.innerHTML = this.results.map((image, index) => {
-      const dimensions = (image.width && image.height) ? `${image.width}x${image.height}` : ""
+      const width = Number(image.width)
+      const height = Number(image.height)
+      const dimensions = (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) ? `${width}x${height}` : ""
+      const thumbnail = isSafeImageUrl(image.thumbnail || image.url) ? image.thumbnail || image.url : ""
       return `
         <button
           type="button"
@@ -62,11 +67,10 @@ export class WebImageSource {
           title="${escapeHtml(image.title || 'Image')}${dimensions ? ` (${dimensions})` : ''}"
         >
           <img
-            src="${escapeHtml(image.thumbnail || image.url)}"
+            src="${escapeHtml(thumbnail)}"
             alt="${escapeHtml(image.title || 'Image')}"
             class="w-full h-full object-cover"
             loading="lazy"
-            onerror="this.parentElement.remove()"
           >
           ${dimensions ? `<div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/70 text-white text-xs px-2 py-1 rounded font-mono">${dimensions}</div>` : ''}
           <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-1">
@@ -75,6 +79,10 @@ export class WebImageSource {
         </button>
       `
     }).join("")
+
+    container.querySelectorAll?.("img").forEach(image => {
+      image.addEventListener("error", () => image.parentElement?.remove())
+    })
   }
 
   deselectAll(container) {
@@ -85,17 +93,17 @@ export class WebImageSource {
     }
   }
 
-  async uploadToS3(url, resize, s3Prefix = "") {
+  async saveCopy(url, resize, s3Prefix = "") {
     const body = { url, resize }
     if (s3Prefix) body.s3_prefix = s3Prefix
-    const response = await post("/images/upload_external_to_s3", {
+    const response = await post("/images/import", {
       body,
       responseKind: "json"
     })
 
     if (!response.ok) {
       const data = await response.json
-      throw new Error(data.error || "Failed to upload to S3")
+      throw new Error(data.error || imagePickerText("image_upload_failed", {}, "Failed to upload to S3"))
     }
 
     return await response.json

@@ -9,7 +9,7 @@ describe("FileFinderController", () => {
   let application, controller, element
 
   beforeEach(() => {
-    window.t = vi.fn((key) => key)
+    window.t = vi.fn((key) => key === "dialogs.file_finder.preview_error" ? "Localized preview error" : key)
 
     document.body.innerHTML = `
       <div data-controller="file-finder">
@@ -177,6 +177,26 @@ describe("FileFinderController", () => {
       controller.renderResults()
 
       expect(controller.resultsTarget.innerHTML).toContain("docs/notes")
+    })
+
+    it("shows the folder of notes whose names contain regex characters", () => {
+      controller.filteredResults = [
+        { name: "C++.md", path: "langs/C++.md" },
+        { name: "plan (old).md", path: "work/plan (old).md" },
+        { name: "[draft.md", path: "inbox/[draft.md" }
+      ]
+
+      expect(() => controller.renderResults()).not.toThrow()
+
+      const folders = Array.from(controller.resultsTarget.querySelectorAll("button .text-xs"), (el) => el.textContent)
+      expect(folders).toEqual(["langs", "work", "inbox"])
+    })
+
+    it("does not allow a quoted path to inject attributes", () => {
+      controller.filteredResults = [{ name: 'photo" onerror="alert(1).md', path: 'photo" onerror="alert(1).md' }]
+      controller.renderResults()
+
+      expect(controller.resultsTarget.querySelector("button").hasAttribute("onerror")).toBe(false)
     })
   })
 
@@ -417,7 +437,19 @@ describe("FileFinderController", () => {
 
       await controller.loadPreview()
 
-      expect(controller.previewTarget.innerHTML).toContain("Unable to load preview")
+      expect(controller.previewTarget.innerHTML).toContain("Localized preview error")
+      expect(window.t).toHaveBeenCalledWith("dialogs.file_finder.preview_error")
+    })
+
+    it("localizes the preview error when fetching throws", async () => {
+      global.fetch = vi.fn().mockRejectedValue(new Error("Network error"))
+      controller.filteredResults = [{ name: "test.md", path: "test.md" }]
+      controller.selectedIndex = 0
+
+      await controller.loadPreview()
+
+      expect(controller.previewTarget.innerHTML).toContain("Localized preview error")
+      expect(window.t).toHaveBeenCalledWith("dialogs.file_finder.preview_error")
     })
   })
 })

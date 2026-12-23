@@ -52,22 +52,52 @@ class ConfigTest < ActiveSupport::TestCase
       OPENAI_API_KEY OPENROUTER_API_KEY ANTHROPIC_API_KEY
       GEMINI_API_KEY OLLAMA_API_BASE AI_PROVIDER AI_MODEL
       OPENAI_MODEL OPENROUTER_MODEL ANTHROPIC_MODEL GEMINI_MODEL OLLAMA_MODEL
+      CHEAPERINFERENCE_API_KEY CHEAPERINFERENCE_MODEL
     ]
   end
 
   def feature_env_keys
     %w[
       AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_S3_BUCKET
-      YOUTUBE_API_KEY GOOGLE_API_KEY GOOGLE_CSE_ID
+      YOUTUBE_API_KEY GOOGLE_API_KEY GOOGLE_CSE_ID GOOGLE_CSE_ENDPOINT
     ]
   end
 
   # === Initialization ===
 
+  test "media storage defaults to local even with S3 configured" do
+    ENV["AWS_ACCESS_KEY_ID"] = "key"
+    ENV["AWS_SECRET_ACCESS_KEY"] = "secret"
+    ENV["AWS_S3_BUCKET"] = "bucket"
+
+    assert_equal "local", Config.new.get("media_storage_provider")
+  end
+
+  test "media storage rejects invalid or unavailable providers without changing settings" do
+    config = Config.new
+    refute config.set("media_storage_provider", "unknown")
+    refute config.update("media_storage_provider" => "s3", "theme" => "dark")
+    assert_equal "local", Config.new.get("media_storage_provider")
+    assert_nil Config.new.get("theme")
+  end
+
+  test "media storage persists and retains S3 selection after credentials disappear" do
+    ENV["AWS_ACCESS_KEY_ID"] = "key"
+    ENV["AWS_SECRET_ACCESS_KEY"] = "secret"
+    ENV["AWS_S3_BUCKET"] = "bucket"
+    assert Config.new.set("media_storage_provider", "s3")
+    assert_equal "s3", Config.new.ui_settings["media_storage_provider"]
+
+    ENV.delete("AWS_ACCESS_KEY_ID")
+    assert_equal "s3", Config.new.get("media_storage_provider")
+    assert Config.new.set("media_storage_provider", "local")
+  end
+
   test "creates config file on initialization if it does not exist" do
     config = Config.new(base_path: @test_dir)
 
     assert @test_dir.join(".fed").exist?
+    assert_equal 0o600, @test_dir.join(".fed").stat.mode & 0o777
   end
 
   test "creates config file and parent directory when neither exist" do
@@ -107,20 +137,67 @@ class ConfigTest < ActiveSupport::TestCase
     assert_equal 100, config.get(:preview_zoom)
     assert_equal true, config.get(:sidebar_visible)
     assert_equal false, config.get(:typewriter_mode)
+    assert_equal false, config.get(:show_stats)
+    assert_equal false, config.get(:cursor_recenter_on_click)
     assert_equal false, config.get(:vim_mode)
     assert_nil config.get(:theme)
   end
 
-  test "vim_mode can be enabled from the .fed file" do
-    File.write(File.join(@test_dir, ".fed"), "vim_mode = true\n")
+  test "vim_mode is a UI setting persisted from the frontend" do
+    assert_includes Config::UI_KEYS, "vim_mode"
+    assert_equal :boolean, Config::SCHEMA["vim_mode"][:type]
+    assert_equal false, Config::SCHEMA["vim_mode"][:default]
+  end
 
+  test "show_stats is disabled by default and persists in the config file" do
+    assert_includes Config::UI_KEYS, "show_stats"
+    assert_equal :boolean, Config::SCHEMA["show_stats"][:type]
     config = Config.new(base_path: @test_dir)
+    assert_equal false, config.get(:show_stats)
+    assert config.set(:show_stats, true)
+    assert_equal true, Config.new(base_path: @test_dir).get(:show_stats)
+  end
 
+  test "reads vim_mode from the config file" do
+    File.write(@test_dir.join(".fed"), "vim_mode = true\n")
+    config = Config.new(base_path: @test_dir)
     assert_equal true, config.get(:vim_mode)
   end
 
-  test "vim_mode is writable from the settings UI" do
-    assert_includes Config::UI_KEYS, "vim_mode"
+  test "cursor_recenter_on_click is a UI setting that defaults to false" do
+    assert_includes Config::UI_KEYS, "cursor_recenter_on_click"
+    assert_equal :boolean, Config::SCHEMA["cursor_recenter_on_click"][:type]
+    assert_equal false, Config::SCHEMA["cursor_recenter_on_click"][:default]
+  end
+
+  test "reads cursor_recenter_on_click from the config file" do
+    File.write(@test_dir.join(".fed"), "cursor_recenter_on_click = true\n")
+    config = Config.new(base_path: @test_dir)
+    assert_equal true, config.get(:cursor_recenter_on_click)
+  end
+
+  test "scroll_sync is a UI setting that defaults to true" do
+    assert_includes Config::UI_KEYS, "scroll_sync"
+    assert_equal :boolean, Config::SCHEMA["scroll_sync"][:type]
+    assert_equal true, Config::SCHEMA["scroll_sync"][:default]
+  end
+
+  test "reads scroll_sync from the config file" do
+    File.write(@test_dir.join(".fed"), "scroll_sync = false\n")
+    config = Config.new(base_path: @test_dir)
+    assert_equal false, config.get(:scroll_sync)
+  end
+
+  test "view_mode is a UI setting that defaults to split" do
+    assert_includes Config::UI_KEYS, "view_mode"
+    assert_equal :string, Config::SCHEMA["view_mode"][:type]
+    assert_equal "split", Config::SCHEMA["view_mode"][:default]
+  end
+
+  test "reads view_mode from the config file" do
+    File.write(@test_dir.join(".fed"), "view_mode = single\n")
+    config = Config.new(base_path: @test_dir)
+    assert_equal "single", config.get(:view_mode)
   end
 
   # === Upload extensions ===
@@ -388,6 +465,41 @@ class ConfigTest < ActiveSupport::TestCase
     assert_equal "editor_font = hack", lines[2]
   end
 
+  test "update rejects string values that could inject config lines" do
+    @test_dir.join(".fed").write("theme = dark\n")
+    config = Config.new(base_path: @test_dir)
+    original = @test_dir.join(".fed").read
+
+    refute config.update(theme: "light\"\nimages_path = /outside")
+
+    assert_equal original, @test_dir.join(".fed").read
+    refute_includes @test_dir.join(".fed").read, "images_path = /outside"
+  end
+
+  test "update atomically persists valid values" do
+    config = Config.new(base_path: @test_dir)
+
+    assert config.update(theme: "dark")
+    assert_equal "theme = dark", @test_dir.join(".fed").read.lines.find { |line| line.start_with?("theme =") }.strip
+  end
+
+  test "update preserves a 0600 config file mode" do
+    path = @test_dir.join(".fed")
+    path.write("theme = light\n")
+    File.chmod(0o600, path)
+    config = Config.new(base_path: @test_dir)
+
+    assert config.update(theme: "dark")
+    assert_equal 0o600, path.stat.mode & 0o777
+  end
+
+  test "update replaces config files with mode 0600" do
+    config = Config.new(base_path: @test_dir)
+
+    assert config.update(theme: "dark")
+    assert_equal 0o600, @test_dir.join(".fed").stat.mode & 0o777
+  end
+
   # === UI Settings ===
 
   test "ui_settings returns only UI keys" do
@@ -444,6 +556,22 @@ class ConfigTest < ActiveSupport::TestCase
 
     config2 = Config.new(base_path: @test_dir)
     assert config2.feature_available?(:google_search)
+  end
+
+  test "google_cse_endpoint uses ENV with .fed taking precedence" do
+    config = Config.new(base_path: @test_dir)
+    assert_nil config.get("google_cse_endpoint")
+
+    ENV["GOOGLE_CSE_ENDPOINT"] = "https://env.example.test/customsearch/v1"
+    config_from_env = Config.new(base_path: @test_dir)
+    assert_equal "https://env.example.test/customsearch/v1", config_from_env.get("google_cse_endpoint")
+
+    @test_dir.join(".fed").write(<<~CONFIG)
+      google_cse_endpoint = http://search.example.test/customsearch/v1
+    CONFIG
+
+    config2 = Config.new(base_path: @test_dir)
+    assert_equal "http://search.example.test/customsearch/v1", config2.get("google_cse_endpoint")
   end
 
   # === Corrupted File Handling ===
@@ -539,6 +667,16 @@ class ConfigTest < ActiveSupport::TestCase
     assert_includes providers, "anthropic"
     assert_not_includes providers, "ollama"
     assert_not_includes providers, "gemini"
+  end
+
+  test "ai_providers_available includes cheaperinference when its key is set" do
+    ENV["CHEAPERINFERENCE_API_KEY"] = "ci_live_test"
+
+    config = Config.new(base_path: @test_dir)
+
+    assert_equal [ "cheaperinference" ], config.ai_providers_available
+    assert_equal "cheaperinference", config.effective_ai_provider
+    assert_equal "gpt-5.4-mini", config.effective_ai_model
   end
 
   test "effective_ai_provider follows priority order" do
@@ -692,6 +830,7 @@ class ConfigTest < ActiveSupport::TestCase
     assert_includes content, "ollama_api_base"
     assert_includes content, "anthropic_api_key"
     assert_includes content, "gemini_api_key"
+    assert_equal 0o600, @test_dir.join(".fed").stat.mode & 0o777
   end
 
   test "upgrade preserves existing values and comments" do

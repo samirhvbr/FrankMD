@@ -11,6 +11,8 @@ const DEFAULT_VIDEO_EXTENSIONS = [".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v
 // Dispatches video-selected event with embed code
 
 export default class extends Controller {
+  static outlets = ["media-storage"]
+
   static targets = [
     "dialog",
     "tabDrop", "tabUrl", "tabSearch",
@@ -94,6 +96,7 @@ export default class extends Controller {
   }
 
   open() {
+    if (this.hasMediaStorageOutlet) this.mediaStorageOutlet.refresh()
     // Reset drop tab
     this.resetDropTab()
 
@@ -273,18 +276,17 @@ export default class extends Controller {
     this.dropPreviewTarget.innerHTML = `<span class="text-[var(--theme-text-muted)]">${window.t("dialogs.video.uploading")}</span>`
 
     try {
+      if (this.hasMediaStorageOutlet) await this.mediaStorageOutlet.ready()
       const s3 = this.dropS3Option
       const formData = new FormData()
       formData.append("file", file)
-      if (this.s3Enabled && s3?.isChecked) {
-        formData.append("upload_to_s3", "true")
-        if (s3.keyValue) formData.append("s3_prefix", s3.keyValue)
-      }
+      if (s3?.keyValue) formData.append("s3_prefix", s3.keyValue)
 
       const response = await post("/media/upload", { body: formData, responseKind: "json" })
       const data = await response.json
 
       if (!response.ok) {
+        if (this.hasMediaStorageOutlet && this.mediaStorageOutlet.providerValue === "s3") await this.mediaStorageOutlet.refresh()
         this.showDropFeedback(data.error || window.t("status.upload_failed"))
         this.dropPreviewTarget.classList.add("hidden")
         return
@@ -332,7 +334,7 @@ export default class extends Controller {
     const s3 = this.dropS3Option
     if (s3) {
       s3.reset()
-      if (this.s3Enabled) s3.show(); else s3.hide()
+      s3.show()
     }
   }
 
@@ -354,12 +356,12 @@ export default class extends Controller {
       const thumbnailUrl = `https://img.youtube.com/vi/${youtubeId}/mqdefault.jpg`
       this.videoPreviewTarget.innerHTML = `
         <div class="flex gap-3">
-          <div class="relative flex-shrink-0 w-32 h-18 rounded overflow-hidden bg-[var(--theme-bg-tertiary)]">
+          <div class="relative flex-shrink-0 w-32 h-18 rounded overflow-hidden bg-[var(--theme-bg-tertiary)]" data-video-id="${youtubeId}">
             <img
               src="${thumbnailUrl}"
               alt="Video thumbnail"
               class="w-full h-full object-cover"
-              onerror="this.style.display='none'"
+              data-action="error->video-dialog#thumbnailError"
             >
             <div class="absolute inset-0 flex items-center justify-center">
               <svg class="w-10 h-10 text-red-600 drop-shadow-lg" viewBox="0 0 24 24" fill="currentColor">
@@ -412,6 +414,24 @@ export default class extends Controller {
       event.preventDefault()
       this.insertVideo()
     }
+  }
+
+  thumbnailError(event) {
+    const thumbnail = event.currentTarget
+
+    if (thumbnail.dataset.fallbackApplied === "true") {
+      thumbnail.style.display = "none"
+      return
+    }
+
+    const videoId = thumbnail.closest("[data-video-id]")?.dataset.videoId
+    if (!/^[\w-]{11}$/.test(videoId || "")) {
+      thumbnail.style.display = "none"
+      return
+    }
+
+    thumbnail.dataset.fallbackApplied = "true"
+    thumbnail.src = `https://img.youtube.com/vi/${videoId}/default.jpg`
   }
 
   insertVideo() {

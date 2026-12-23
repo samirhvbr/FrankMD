@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "ruby_llm"
+require "uri"
 
 class AiService
   GRAMMAR_PROMPT = <<~PROMPT
@@ -19,6 +20,12 @@ class AiService
 
     Return ONLY the corrected text with no explanations or commentary.
   PROMPT
+
+  CHEAPER_INFERENCE_API_BASE = "https://api.cheaperinference.com/v1"
+
+  # RubyLLM's configuration is process-global; guard it so concurrent requests
+  # cannot mix one provider's API key with another provider's base URL.
+  CLIENT_LOCK = Mutex.new
 
   class << self
     def enabled?
@@ -46,27 +53,29 @@ class AiService
 
       return { error: "No AI provider available" } unless provider && model
 
-      # Debug: log what we're about to use
-      cfg = config_instance
-      key_for_provider = case provider
-      when "openai" then cfg.get_ai("openai_api_key")
-      when "openrouter" then cfg.get_ai("openrouter_api_key")
-      when "anthropic" then cfg.get_ai("anthropic_api_key")
-      when "gemini" then cfg.get_ai("gemini_api_key")
-      else nil
-      end
-      key_prefix = key_for_provider&.slice(0, 10) || "none"
-      Rails.logger.info "AI request: provider=#{provider}, model=#{model}, key_prefix=#{key_prefix}..., ai_in_file=#{cfg.ai_configured_in_file?}"
+      Rails.logger.info "AI request: provider=#{provider}"
 
-      configure_client
-      chat = RubyLLM.chat(model: model, provider: provider.to_sym, assume_model_exists: provider == "ollama")
-      chat.with_instructions(GRAMMAR_PROMPT)
-      response = chat.ask(text)
+      # RubyLLM keeps its configuration in one process-global object that a
+      # chat reads at request time. Puma serves requests on threads, so two
+      # overlapping AI calls could otherwise pair one provider's key with the
+      # other's endpoint (e.g. an OpenAI key sent to the gateway). Serialize
+      # configure + chat so keys and base URLs always belong together.
+      response = CLIENT_LOCK.synchronize do
+        configure_client
+        chat = if provider == "cheaperinference"
+          # Cheaper Inference is OpenAI-compatible: use RubyLLM's OpenAI provider with its API base
+          RubyLLM.chat(model: model, provider: :openai, protocol: :chat_completions, assume_model_exists: true)
+        else
+          RubyLLM.chat(model: model, provider: provider.to_sym, assume_model_exists: provider == "ollama")
+        end
+        chat.with_instructions(GRAMMAR_PROMPT)
+        chat.ask(text)
+      end
 
       { corrected: response.content, provider: provider, model: model }
     rescue StandardError => e
-      Rails.logger.error "AI error (#{provider}/#{model}): #{e.class} - #{e.message}"
-      { error: "AI processing failed: #{e.message}" }
+      Rails.logger.error "AI error (#{provider}/#{model}): #{e.class}"
+      { error: "AI provider request failed" }
     end
 
     # Get provider info for frontend display
@@ -130,20 +139,25 @@ class AiService
       chat = RubyLLM.chat(model: model, provider: :openrouter)
       chat.with_params(modalities: %w[text image])
 
-      content = build_image_content(prompt, reference_image_path_full)
-      response = chat.ask(content)
+      # ruby_llm 2.0: attachments are passed via `with:` rather than a Content
+      # object; the response is a Message exposing #content (text) and #attachments.
+      response = if reference_image_path_full
+        chat.ask(prompt, with: reference_image_path_full.to_s)
+      else
+        chat.ask(prompt)
+      end
 
       extract_image_from_response(response, model)
     rescue StandardError => e
-      Rails.logger.error "Image generation error: #{e.class} - #{e.message}"
-      { error: "Image generation failed: #{e.message}" }
+      Rails.logger.error "Image generation error: #{e.class}"
+      { error: "Image generation failed" }
     end
 
     def extract_image_from_response(response, model)
-      content = response.content
-
-      if content.is_a?(RubyLLM::Content) && content.attachments.any?
-        attachment = content.attachments.first
+      # ruby_llm 2.0: a Message carries generated files in #attachments; #content
+      # is the text the model returned (if any).
+      if response.attachments.any?
+        attachment = response.attachments.first
         {
           data: Base64.strict_encode64(attachment.content),
           mime_type: attachment.mime_type || "image/png",
@@ -151,7 +165,7 @@ class AiService
           revised_prompt: nil
         }
       else
-        text = content.is_a?(RubyLLM::Content) ? content.text : content.to_s
+        text = response.content.to_s
         if text.present?
           Rails.logger.warn "Image model returned text instead of image: #{text.truncate(200)}"
         end
@@ -161,18 +175,11 @@ class AiService
 
     private
 
-    def build_image_content(prompt, reference_image_path)
-      return prompt unless reference_image_path
-
-      content = RubyLLM::Content.new(prompt)
-      content.add_attachment(reference_image_path.to_s)
-      content
-    end
-
     def configure_image_client
       RubyLLM.configure do |config|
         # Clear all keys first
         config.openai_api_key = nil
+        config.openai_api_base = nil
         config.openrouter_api_key = nil
         config.anthropic_api_key = nil
         config.gemini_api_key = nil
@@ -191,6 +198,7 @@ class AiService
         # Clear ALL provider keys first to avoid cross-contamination
         # RubyLLM.configure is additive, so previous keys may persist
         config.openai_api_key = nil
+        config.openai_api_base = nil
         config.openrouter_api_key = nil
         config.anthropic_api_key = nil
         config.gemini_api_key = nil
@@ -200,7 +208,13 @@ class AiService
         # Use get_ai to respect .fed override of ENV vars
         case provider
         when "ollama"
-          config.ollama_api_base = cfg.get_ai("ollama_api_base")
+          ollama_api_base = cfg.get_ai("ollama_api_base")
+          uri = URI.parse(ollama_api_base.to_s)
+          unless %w[http https].include?(uri.scheme)
+            raise ArgumentError, "Invalid Ollama API base URL"
+          end
+
+          config.ollama_api_base = ollama_api_base
         when "openrouter"
           config.openrouter_api_key = cfg.get_ai("openrouter_api_key")
         when "anthropic"
@@ -209,6 +223,9 @@ class AiService
           config.gemini_api_key = cfg.get_ai("gemini_api_key")
         when "openai"
           config.openai_api_key = cfg.get_ai("openai_api_key")
+        when "cheaperinference"
+          config.openai_api_key = cfg.get_ai("cheaperinference_api_key")
+          config.openai_api_base = CHEAPER_INFERENCE_API_BASE
         end
       end
     end

@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
+import AppController from "../../../app/javascript/controllers/app_controller"
 
 /**
  * Tests for the folder rename path remapping logic from app_controller.js.
@@ -93,5 +94,111 @@ describe("onFileRenamed: currentFile remapping", () => {
   it("handles undefined currentFile", () => {
     const result = remapCurrentFile(undefined, "project", "app")
     expect(result).toBe(undefined)
+  })
+})
+
+describe("onFileRenamed: autosave synchronization", () => {
+  function appWith(currentFile) {
+    const autosave = { renameFile: vi.fn() }
+    return {
+      app: {
+        currentFile,
+        expandedFolders: new Set(),
+        // This suite isolates rename's existing autosave/path behavior; session
+        // history lifecycle behavior is covered by app_navigation.test.js.
+        remapSessionNotePaths: vi.fn(),
+        remapExplorerSelection: vi.fn(),
+        invalidateTreeRefreshes: AppController.prototype.invalidateTreeRefreshes,
+        getAutosaveController: () => autosave,
+        updatePathDisplay: vi.fn(),
+        updateUrl: vi.fn()
+      },
+      autosave
+    }
+  }
+
+  it("updates autosave when the active file is renamed", () => {
+    const { app, autosave } = appWith("foo.md")
+
+    AppController.prototype.onFileRenamed.call(app, {
+      detail: { oldPath: "foo.md", newPath: "bar.md", type: "file" }
+    })
+
+    expect(app.currentFile).toBe("bar.md")
+    expect(autosave.renameFile).toHaveBeenCalledWith("foo.md", "bar.md", "file")
+  })
+
+  it("updates autosave when the active file's folder is renamed", () => {
+    const { app, autosave } = appWith("docs/foo.md")
+
+    AppController.prototype.onFileRenamed.call(app, {
+      detail: { oldPath: "docs", newPath: "archive", type: "folder" }
+    })
+
+    expect(app.currentFile).toBe("archive/foo.md")
+    expect(autosave.renameFile).toHaveBeenCalledWith("docs", "archive", "folder")
+  })
+
+  it("clears autosave when the active file is deleted", () => {
+    const autosave = {
+      deleteFile: vi.fn(() => ({ ok: true }))
+    }
+    const app = {
+      currentFile: "foo.md",
+      pendingSlashInsertionRange: { action: "image", from: 1, to: 7, query: "/image" },
+      hasTextareaTarget: false,
+      hasEditorToolbarTarget: false,
+      getCodemirrorController: () => null,
+      evictCreatedNoteBoundaries: vi.fn(),
+      removeExplorerSelection: vi.fn(),
+      invalidateTreeRefreshes: AppController.prototype.invalidateTreeRefreshes,
+      clearPendingSlashInsertion: AppController.prototype.clearPendingSlashInsertion,
+      getAutosaveController: () => autosave,
+      updatePathDisplay: vi.fn(),
+      updateUrl: vi.fn(),
+      editorPlaceholderTarget: { classList: { remove: vi.fn() } },
+      editorTarget: { classList: { add: vi.fn() } },
+      hideStatsPanel: vi.fn()
+    }
+
+    AppController.prototype.onFileDeleted.call(app, {
+      detail: { path: "foo.md", type: "file" }
+    })
+
+    expect(app.currentFile).toBeNull()
+    expect(app.pendingSlashInsertionRange).toBeNull()
+    expect(autosave.deleteFile).toHaveBeenCalledWith("foo.md", "file")
+    expect(app.updateUrl).toHaveBeenCalledWith(null, { replace: true })
+  })
+
+  it("clears the active editor after a successful deletion without flushing a deleted path", () => {
+    const autosave = {
+      prepareForTransition: vi.fn(() => ({ ok: false, error: new Error("storage unavailable") })),
+      deleteFile: vi.fn(() => ({ ok: true }))
+    }
+    const app = {
+      currentFile: "foo.md",
+      pendingSlashInsertionRange: { action: "image", from: 1, to: 7, query: "/image" },
+      getCodemirrorController: () => null,
+      evictCreatedNoteBoundaries: vi.fn(),
+      removeExplorerSelection: vi.fn(),
+      invalidateTreeRefreshes: AppController.prototype.invalidateTreeRefreshes,
+      clearPendingSlashInsertion: AppController.prototype.clearPendingSlashInsertion,
+      getAutosaveController: () => autosave,
+      updatePathDisplay: vi.fn(),
+      updateUrl: vi.fn(),
+      editorPlaceholderTarget: { classList: { remove: vi.fn() } },
+      editorTarget: { classList: { add: vi.fn() } },
+      hideStatsPanel: vi.fn()
+    }
+
+    AppController.prototype.onFileDeleted.call(app, {
+      detail: { path: "foo.md", type: "file" }
+    })
+
+    expect(app.currentFile).toBeNull()
+    expect(app.editorPlaceholderTarget.classList.remove).toHaveBeenCalled()
+    expect(autosave.prepareForTransition).not.toHaveBeenCalled()
+    expect(autosave.deleteFile).toHaveBeenCalledWith("foo.md", "file")
   })
 })

@@ -1,4 +1,31 @@
 en:
+  home:
+    title: "Home"
+    description: "A simple, self-hosted Markdown editor for writing and organizing your notes."
+    find_file: "Find file"
+    recent: "Recently opened"
+    show_more: "Show more"
+    show_less: "Show less"
+    clear: "Clear history"
+    clear_confirmation: "Clear recent-file history for every device using this notes folder?"
+    error: "Unable to update shared history. Try again."
+    opened_ago:
+      seconds:
+        one: "1 second ago"
+        other: "%{count} seconds ago"
+      minutes:
+        one: "1 minute ago"
+        other: "%{count} minutes ago"
+      hours:
+        one: "1 hour ago"
+        other: "%{count} hours ago"
+      days:
+        one: "1 day ago"
+        other: "%{count} days ago"
+      just_now: "Just now"
+      over_a_week: "Over a week ago"
+      unknown: "Unknown time"
+
   # Application metadata
   app:
     name: "FrankMD"
@@ -16,6 +43,8 @@ en:
     search: "Search"
     insert: "Insert"
     edit: "Edit"
+    alert: "Notice"
+    confirm: "Confirm"
     ok: "OK"
 
   # Languages
@@ -30,13 +59,26 @@ en:
 
   # Header section
   header:
+    copy_content: "Copy content"
+    pin_action: "Pin %{action} to toolbar"
+    unpin_action: "Unpin %{action} from toolbar"
+    rename_document_hint: "Press Enter or click away to rename. Escape cancels."
+    document_actions: "Document actions"
+    more_actions: "More actions"
+    rename_document: "Rename document"
+    workspace_navigation: "Workspace navigation"
+    close_explorer: "Close Explorer"
+    open_explorer: "Open Explorer"
     toggle_explorer: "Toggle Explorer (Ctrl+E)"
-    toggle_typewriter: "Toggle Typewriter Mode (Ctrl+B)"
     toggle_preview: "Toggle Preview (Ctrl+Shift+P)"
     change_theme: "Change Theme"
     change_language: "Change Language"
     about_app: "About FrankMD"
     click_to_copy_path: "Click to copy path"
+    library: "Library"
+    open_library: "Open media Library"
+    settings: "Settings"
+    open_settings: "Open Settings"
 
   # Sidebar/Explorer section
   sidebar:
@@ -54,13 +96,164 @@ en:
     read_time: "Read time"
     line: "Line"
 
+  # Managed local media workspace
+  library:
+    title: "Media Library"
+    description: "Browse and preview images and videos stored with your notes."
+    categories: "Media categories"
+    images: "Images"
+    videos: "Videos"
+    loading: "Loading media..."
+    empty: "No media found."
+    load_failed: "Failed to load the media Library."
+    item_count: "%{count} items"
+    preview_item: "Preview %{name}"
+    insert: "Insert"
+    copy_path: "Copy relative path"
+    delete: "Delete"
+    rename: "Rename"
+    rename_prompt: "New media filename"
+    rename_failed: "Could not rename this media file."
+    renamed: "Media file renamed. Existing note references may need updating."
+    copied: "Relative path copied."
+    copy_failed: "Could not copy the relative path."
+    delete_confirm: "Delete %{name}? Existing note references will stop working."
+    delete_failed: "Could not delete this media file."
+    media_not_found: "Media file not found."
+    usage_scan_failed: "Could not scan notes for media usage."
+    usage_checking: "Checking usage..."
+    usage_used: "Used in %{count} notes"
+    usage_unknown: "Usage unknown"
+    usage_dialog_title: "Notes associated"
+    usage_dialog_empty: "No matching notes were found."
+    usage_open_note: "Open note %{path}"
+    deleted: "Media file deleted."
+    no_open_note: "Open a Markdown note before inserting media."
+    markdown_note_required: "Media can only be inserted into an open Markdown note."
+    insertion_failed: "Could not insert media into the note."
+
+  # Settings workspace
+  settings:
+    custom_theme:
+      title: "Custom theme"
+      description: "Start from a theme and preview your changes."
+      default_name: "My theme"
+      customize: "Customize theme"
+      name: "Theme name"
+      base: "Base theme"
+      advanced: "Advanced colors"
+      reset: "Reset colors"
+      invalid_color: "Use a six-digit hex color, such as #336699."
+      save_failed: "Could not save the theme. Your changes are still here."
+      contrast_warning: "Low contrast (%{ratio}:1). Adjust text, background, or accent colors."
+      font_hint: "Fonts and sizes are available in Editor settings."
+      preview: "Theme preview"
+      sample_title: "A note of your own"
+      sample_text: "Your words, in your colors."
+      sample_link: "Example link"
+      color_picker: "Choose %{name}"
+      colors:
+        bg_primary: "Background"
+        bg_secondary: "Panel background"
+        bg_tertiary: "Raised background"
+        bg_hover: "Hover background"
+        text_primary: "Text"
+        text_secondary: "Secondary text"
+        text_muted: "Muted text"
+        text_faint: "Faint text"
+        border: "Border"
+        accent: "Accent"
+        accent_hover: "Accent hover"
+        accent_text: "Accent text"
+        selection: "Selection background"
+        selection_text: "Selection text"
+        scrollbar: "Scrollbar"
+        scrollbar_hover: "Scrollbar hover"
+        success: "Success"
+        warning: "Warning"
+        error: "Error"
+        code_bg: "Code background"
+        heading_1: "Heading 1"
+        heading_2: "Heading 2"
+        heading_3: "Heading 3"
+        folder_icon: "Folder icon"
+        file_icon: "File icon"
+        config_icon: "Configuration icon"
+        syntax_keyword: "Code keywords"
+        syntax_function: "Code functions"
+        syntax_type: "Code types"
+        syntax_string: "Code strings"
+        syntax_number: "Code numbers"
+        syntax_constant: "Code constants"
+        syntax_identifier: "Code identifiers"
+        syntax_property: "Code properties"
+        syntax_operator: "Code operators"
+        syntax_comment: "Code comments"
+        syntax_punctuation: "Code punctuation"
+        syntax_invalid: "Invalid code"
+    about: "About"
+    title: "Settings"
+    categories: "Settings categories"
+    general: "General"
+    editor: "Editor"
+    writing: "Writing"
+    preview: "Preview"
+    theme: "Theme"
+    theme_description: "Color palette for the whole app"
+    language: "Language"
+    language_description: "Interface language (reloads the app)"
+    font: "Font family"
+    font_size: "Font size"
+    font_preview: "Preview"
+    font_preview_line: "The quick brown fox"
+    editor_width: "Editor width"
+    editor_width_description: "Maximum text column width"
+    view_mode: "Document view"
+    view_mode_description: "How the editor and preview share the workspace"
+    view_mode_split: "Split View"
+    view_mode_single: "Single View"
+    line_numbers: "Line numbers"
+    line_numbers_off: "Off"
+    line_numbers_absolute: "Absolute"
+    line_numbers_relative: "Relative"
+    stats: "Stats"
+    stats_description: "Show document statistics in the Explorer"
+    indent: "Indentation"
+    indent_description: "Spaces per indent level"
+    indent_spaces: "%{count} spaces"
+    typewriter: "Typewriter mode"
+    typewriter_description: "Center the cursor for distraction-free writing"
+    cursor_recenter_on_click: "Center cursor after clicking"
+    cursor_recenter_on_click_description: "Recenter the cursor after a click, with Typewriter mode on or off"
+    vim: "Vim mode"
+    vim_description: "Vim keybindings in the editor"
+    scroll_sync: "Scroll sync"
+    scroll_sync_description: "Scroll the preview with the editor"
+    preview_zoom: "Preview zoom"
+    preview_zoom_description: "Zoom level for the rendered preview"
+    save_failed: "Failed to save setting"
+
   # Editor section
   editor:
     select_note: "Select or create a note"
-    select_note_description: "Select a note to edit"
     select_note_hint: "or press Ctrl+N to create a new one"
     start_writing: "Start writing..."
     cursor_in_table: "Cursor in table - click to edit"
+    slash_commands:
+      heading_1: "Heading 1"
+      heading_2: "Heading 2"
+      heading_3: "Heading 3"
+      bulleted_list: "Bulleted list"
+      numbered_list: "Numbered list"
+      to_do_list: "To-do list"
+      quote: "Quote"
+      code_block: "Code block"
+      equation: "Equation"
+      divider: "Divider"
+      table: "Table"
+      image: "Image"
+      video: "Video"
+      emoji: "Emoji"
     # Editor toolbar
     toolbar:
       help: "Help"
@@ -73,20 +266,26 @@ en:
       video_title: "Insert Video"
       code: "Code"
       code_title: "Insert/Edit Code Block"
-      font: "Font"
-      font_title: "Editor Settings"
       ai: "AI"
       ai_title: "AI Grammar Check"
       emoji: "Emoji"
       emoji_title: "Insert Emoji (Ctrl+Shift+E)"
       find: "Find"
       find_title: "Find and Replace (Ctrl+F)"
+      format_title: "Format (Ctrl+M)"
+      undo_title: "Undo (Ctrl+Z)"
     # AI processing overlay
     processing_with: "Processing with"
     press_esc_to_cancel: "Press ESC to cancel"
 
   # Preview panel
   preview:
+    image_viewer:
+      title: "Image preview"
+      open: "Enlarge %{name}"
+      image: "image"
+      loading: "Loading image…"
+      error: "Unable to load this image."
     title: "Preview"
     zoom_in: "Zoom In"
     zoom_out: "Zoom Out"
@@ -94,6 +293,8 @@ en:
   # Context menu
   context_menu:
     new_note: "New Note"
+    select_all: "Select All"
+    explorer_menu: "Explorer menu"
     new_folder: "New Folder"
     rename: "Rename"
     delete: "Delete"
@@ -104,6 +305,7 @@ en:
     saved: "Saved"
     unsaved: "Unsaved changes"
     error_saving: "Error saving"
+    draft_storage_error: "Unable to save local draft. Keep this page open and try again before leaving."
     error_loading: "Error loading note"
     searching: "Searching..."
     no_matches: "No matches found"
@@ -132,29 +334,34 @@ en:
 
   # Dialog titles and content
   dialogs:
+    confirm:
+      delete_file: 'Are you sure you want to delete "%{name}"? This action cannot be undone.'
+      delete_folder: 'Are you sure you want to delete "%{name}" and all its contents? This action cannot be undone.'
+      delete_multiple: 'Are you sure you want to delete these %{count} selected items? This action cannot be undone.'
+
     # Rename dialog
     rename:
       title: "Rename"
       placeholder: "New name"
 
-    # New item dialog
+    # New item dialog (folders)
     new_item:
-      new_note: "New Note"
       new_folder: "New Folder"
-      placeholder: "Name"
-      note_placeholder: "Note name"
       folder_placeholder: "Folder name"
       creating_in: "In:"
       root_location: "root folder"
 
-    # Note type dialog
-    note_type:
+    # New Note dialog (single step: name, type cards, live path preview)
+    new_note:
       title: "New Note"
-      empty_document: "Empty Document"
-      empty_description: "Plain markdown file"
-      hugo_post: "Hugo Blog Post"
-      hugo_description: "YYYY/MM/DD/slug/index.md"
-      new_hugo_post: "New Hugo Blog Post"
+      name_placeholder: "Note name"
+      name_slot: "note-name"
+      root: "root"
+      empty_title: "Empty Document"
+      empty_subtitle: "Plain markdown"
+      hugo_title: "Hugo Blog Post"
+      hugo_subtitle: "Hugo page bundle"
+      invalid_name: "Name cannot contain slashes"
 
     # Table editor dialog
     table_editor:
@@ -189,7 +396,7 @@ en:
     # Video dialog
     video:
       title: "Insert Video"
-      tab_drop: "Drop"
+      tab_drop: "Upload"
       tab_url: "URL / File"
       tab_search: "YouTube Search"
       drop_hint: "Drag & drop a video file here"
@@ -197,8 +404,8 @@ en:
       uploading: "Uploading..."
       url_label: "Video URL or Path"
       url_placeholder: "YouTube URL or video file path..."
-      url_hint_youtube: "YouTube: https://youtube.com/watch?v=... or https://youtu.be/..."
-      url_hint_file: "Video file: /path/to/video.mp4, .webm, .mkv, .mov, .avi"
+      url_hint_youtube: "https://youtube.com/watch?v=... or https://youtu.be/..."
+      url_hint_file: "/path/to/video.mp4, .webm, .mkv, .mov, .avi"
       preview_hint: "Enter a URL to see preview"
       unknown_format: "Unknown format. Enter a YouTube URL or video file path."
       insert_video: "Insert Video"
@@ -218,8 +425,8 @@ en:
     # Image picker dialog
     image_picker:
       title: "Insert Image"
-      tab_drop: "Drop"
-      tab_local: "Local"
+      tab_drop: "Upload"
+      tab_local: "Library"
       tab_folder: "Folder"
       tab_web: "Web Search"
       tab_google: "Google"
@@ -236,12 +443,22 @@ en:
       drop_hint: "Drag & drop an image here"
       drop_rejected: "%{name}: %{ext} is not an accepted image type. Accepted: %{list}"
       processing_image_paste: "Processing image..."
+      processing_image: "Processing image..."
       # Local images
       local_path_required: "Local Images Path Required"
       local_path_description: "To browse local images, configure an images directory path."
       local_setup_step_1: "Edit .fed in your notes folder"
       local_setup_step_2: "Add: images_path = /path/to/images"
       search_images_placeholder: "Search images by filename..."
+      # Pagination
+      per_page: "Per page"
+      prev_page: "Previous"
+      next_page: "Next"
+      page_status: "Showing %{from}–%{to} of %{total}"
+      delete_image: "Delete image"
+      delete_confirm: "Delete \"%{name}\"? This cannot be undone."
+      delete_failed: "Could not delete the image."
+      insert_failed: "Failed to insert image: %{error}"
       # Folder images
       filesystem_api_required: "File System Access API Required"
       filesystem_api_description: "This feature requires the File System Access API, which may be disabled in your browser."
@@ -260,6 +477,27 @@ en:
       # Web search
       search_web_placeholder: "Search web images..."
       search_status: "Enter keywords and click Search or press Enter"
+      search_keywords_required: "Please enter search keywords"
+      search_failed: "Search failed. Please try again."
+      search_result_one: "Found 1 image - click to select"
+      search_result_many: "Found %{count} images - click to select"
+      no_images_found: "No images found"
+      no_images_in_folder: "No images found in folder"
+      folder_showing_recent: "Showing %{shown} most recent of %{total} images"
+      folder_images_found_one: "1 image found"
+      folder_images_found_many: "%{count} images found"
+      folder_api_not_supported: "File System Access API not supported"
+      folder_access_failed: "Error accessing folder"
+      folder_read_failed: "Error reading folder"
+      image_load_failed: "Error loading images"
+      image_delete_failed: "Failed to delete image"
+      image_upload_failed: "Failed to upload image"
+      ai_prompt_required: "Please enter a prompt describing the image you want to generate"
+      ai_not_configured: "AI image generation is not configured. Please add your Gemini API key to .fed"
+      ai_generation_failed: "Failed to generate image. Please try again."
+      ai_no_generated_data: "No generated image data available"
+      ai_save_failed: "Failed to save image"
+      no_file_extension: "no extension"
       # Google images
       google_api_required: "Google API Configuration Required"
       google_api_description: "To search Google Images, you need to configure a Google API key and Custom Search Engine ID."
@@ -311,6 +549,24 @@ en:
       toggle_hint: "Press F1 to toggle"
       tab_markdown: "Markdown"
       tab_shortcuts: "Keyboard Shortcuts"
+      tab_vim: "Vim Mode"
+      vim:
+        intro: "When Vim mode is on, the editor uses modal editing. Toggle it from the header button or the editor settings. Standard Vim motions and editing work; the commands below are FrankMD-specific."
+        modes_title: "Modes"
+        mode_normal: "Normal — navigate and run commands (Esc to return here)"
+        mode_insert: "Insert — type text (i, a, o, …)"
+        mode_visual: "Visual — select text (v, V)"
+        commands_title: "Ex Commands (type : first)"
+        col_command: "Command"
+        col_action: "Action"
+        cmd_write: "Save the note"
+        cmd_quit: "Close menus / dialogs"
+        cmd_wq: "Save, then close menus"
+        cmd_edit: "Open the file finder"
+        cmd_explore: "Toggle the sidebar"
+        cmd_next: "Open the next note"
+        cmd_prev: "Open the previous note"
+        cmd_help: "Open this help"
       headings: "Headings"
       emphasis: "Emphasis"
       lists: "Lists"
@@ -324,6 +580,8 @@ en:
         file_operations: "File Operations"
         save: "Save file"
         new_note: "New note"
+        delete_selected_item: "Delete selected Explorer item"
+        rename_selected_item: "Rename selected Explorer item"
         file_finder: "File finder"
         search_files: "Search in files"
         find: "Find in file"
@@ -333,6 +591,7 @@ en:
         toggle_sidebar: "Toggle sidebar"
         toggle_preview: "Toggle preview"
         typewriter_mode: "Typewriter mode"
+        toggle_task: "Toggle task / add task"
         toggle_line_numbers: "Toggle line numbers"
         increase_width: "Increase editor width"
         decrease_width: "Decrease editor width"
@@ -340,6 +599,7 @@ en:
         unindent: "Unindent block"
         insert: "Insert"
         emoji_picker: "Emoji picker"
+        slash_commands: "Type / in a paragraph to add a block, equation, table, image, video, or emoji."
         format_menu: "Text format menu"
         context_menu: "Context menu (with selection)"
         text_format: "Text Format Menu"
@@ -357,13 +617,6 @@ en:
         switch_tabs: "Switch tabs (when tab focused)"
         navigate_items: "Navigate items"
         select_confirm: "Select/confirm"
-
-    # Customize dialog (editor settings)
-    customize:
-      title: "Editor Settings"
-      font_family: "Font Family"
-      font_size: "Font Size"
-      preview: "Preview"
 
     # About dialog
     about:
@@ -387,8 +640,11 @@ en:
       gemini_description: "Use Gemini models:"
       openai_title: "OpenAI"
       openai_description: "Use GPT models:"
+      cheaperinference_title: "Cheaper Inference"
+      cheaperinference_description: "OpenAI-compatible gateway:"
       provider_selection: "Provider Selection"
       provider_override: "Override auto-detection:"
+      get_key_from: "Get key from"
       original: "Original"
       deletions_hint: "(deletions in red)"
       corrected: "Corrected"
@@ -424,6 +680,39 @@ en:
     file_finder:
       placeholder: "Type to search files..."
       esc_to_close: "esc to close"
+      preview_error: "Unable to load preview"
+
+    # Log viewer dialog
+    log_viewer:
+      title_logs: "Rails Log"
+      title_config: "Configuration"
+      refresh: "Refresh"
+      close: "Close (Esc)"
+      logs: "Logs"
+      config: "Config"
+      loading: "Loading..."
+      empty_logs: "(log is empty)"
+      line_count_one: "%{count} line"
+      line_count: "%{count} lines"
+      error_loading_logs: "Error loading logs: %{error}"
+      no_config_file: "(no .fed file)"
+      key_count: "%{count} keys"
+      key_count_one: "%{count} key"
+      error_loading_config: "Error loading config: %{error}"
+      config_file_label: "Config file"
+      file_exists_label: "File exists"
+      ai_configured_label: "AI configured in .fed"
+      "yes": "yes"
+      "no": "no"
+      ai_configured_yes: "yes (ENV AI vars ignored)"
+      ai_configured_no: "no (using ENV vars)"
+      key: "Key"
+      value: "Value"
+      source: "Source"
+      env_var: "ENV var"
+      source_default: "default"
+      null_value: "nil"
+      empty_config: "No configuration values"
 
     # Content search dialog
     content_search:
@@ -454,6 +743,7 @@ en:
       search_placeholder: "Search emojis..."
       tab_emoji: "Emoji"
       tab_emoticons: "Emoticons"
+      tab_icons: "Icons"
 
     # Recovery diff dialog
     recovery:
@@ -467,8 +757,11 @@ en:
 
   # Error messages
   errors:
+    failed_to_copy_content: "Could not copy the document content."
     title_required: "Title is required"
     note_not_found: "Note not found"
+    note_changed_since_loaded: "This note changed since it was loaded. Reload it before deleting."
+    note_save_conflict: "This note changed since it was loaded. Reload it and apply your changes again."
     note_already_exists: "Note already exists"
     note_is_empty: "Note is empty"
     folder_not_found: "Folder not found"
@@ -505,6 +798,8 @@ en:
   # Confirm messages
   confirm:
     delete_note: "Are you sure you want to delete this note?"
+    undo_created_note_title: "Undo note creation?"
+    undo_created_note: "Undoing creation will delete \"%{name}\". You can redo it during this session."
     delete_folder: "Are you sure you want to delete this folder and all its contents?"
 
   # Success messages
@@ -517,3 +812,18 @@ en:
     folder_deleted: "Folder deleted"
     folder_renamed: "Folder renamed"
     settings_saved: "Settings saved"
+
+  media_storage:
+    recovery_title: "Upload storage changed"
+    recovered: "S3 is no longer available. Your upload provider has been switched to Local."
+    retry_local: "S3 is no longer available. The upload provider is now Local. Please retry the upload."
+    not_configured: "This provider is not configured."
+    label: "Storage for new media"
+    local: "Local"
+    s3: "S3"
+    save_failed: "Could not save the storage provider. The previous selection is still active."
+    load_failed: "Could not load the storage provider."
+    save_copy: "Save a copy in the active storage"
+    collection: "Collection"
+    managed_images: "Note images"
+    server_images: "Server image folder"

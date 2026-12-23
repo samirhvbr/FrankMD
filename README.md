@@ -16,6 +16,11 @@
   </a>
 </p>
 
+> **Web or desktop?** For remote use, keep FrankMD: it is the web version you can reach from any
+> browser. If you only want a desktop app, use [FrankMDFast](https://github.com/akitaonrails/FrankMDFast),
+> a native rewrite in Rust for Linux, macOS and Windows. It works on the same notes folder and reads
+> the same `.fed` file, so you can switch between the two.
+
 ## Why FrankMD?
 
 - **No database** - Notes are plain markdown files on your filesystem
@@ -36,6 +41,7 @@
 - Syntax highlighting for markdown
 - Auto-save with visual feedback
 - Typewriter mode for focused writing (cursor stays centered)
+- Optional Vim mode (modal editing, `:` ex-commands) — off by default
 - Customizable fonts and sizes
 - Multiple color themes (light/dark variants)
 
@@ -44,6 +50,7 @@
 - **Content loss protection**: If you accidentally delete a large portion of your note (more than 20% and 50+ characters), a warning banner appears with "Undo" and "Save Anyway" buttons, giving you a chance to recover before the deletion is saved.
 - **Offline backup**: While you're editing, FrankMD periodically saves your work to the browser's local storage as a safety net.
 - **Recovery dialog**: If the app detects that a local backup differs from the saved version (e.g., after a crash or lost connection), it shows a side-by-side diff so you can choose to keep the server version or restore the backup.
+- **External edit protection**: Every save carries the revision the note was loaded with. If the file changed on disk in the meantime (another editor, another machine, a sync client), FrankMD shows the same diff instead of silently overwriting it: keep the server version, or keep yours and save it on top of the new revision. The check is best-effort against writers that do not use FrankMD's lock, such as sync tools that write mid-save.
 
 ### Organization
 - Nested folder structure with context menu (right-click to create new notes or folders)
@@ -144,7 +151,7 @@
 - **Grammar Check**: AI-powered grammar, spelling, and typo correction
 - Side-by-side diff view with original and corrected text
 - Editable corrections before accepting changes
-- Supports Ollama (local), OpenAI, Anthropic, Gemini, and OpenRouter
+- Supports Ollama (local), OpenAI, Anthropic, Gemini, OpenRouter, and Cheaper Inference
 
 <p align="center">
   <img src="https://new-uploads-akitaonrails.s3.us-east-2.amazonaws.com/frankmd/2026/02/screenshot-2026-02-01_14-22-28.jpg" alt="AI grammar checker" width="700">
@@ -309,6 +316,21 @@ docker compose up -d
 
 **Note:** The host directory in `NOTES_PATH` must exist and be writable by the UID/GID in `.env`. Avoid `sudo docker`, which creates root-owned bind mounts; if that happens, fix ownership with `chown -R UID:GID <path>`.
 
+#### Local Compose overrides
+
+To customize Docker Compose for this checkout without editing the tracked `docker-compose.yml`, create a `docker-compose.override.yml` file. Compose loads it automatically alongside `docker-compose.yml`; the local file is ignored by Git and excluded from Docker build contexts.
+
+For example, to build and run the local source with a separate image tag:
+
+```yaml
+services:
+  frankmd:
+    image: frankmd-local:latest
+    build: .
+```
+
+Save this as `docker-compose.override.yml`, then run `docker compose up -d --build`.
+
 ## Configuration
 
 FrankMD uses a `.fed` configuration file in your notes directory. This file is automatically created on first run with all options commented out as documentation.
@@ -326,16 +348,22 @@ editor_font_size = 16
 preview_zoom = 100
 sidebar_visible = true
 typewriter_mode = false
-vim_mode = false
 
 # Local images path
 images_path = /home/user/Pictures
+
+# Destination for new images and videos: local (default) or s3
+media_storage_provider = local
 
 # AWS S3 (overrides environment variables)
 aws_access_key_id = your-key
 aws_secret_access_key = your-secret
 aws_s3_bucket = your-bucket
 aws_region = us-east-1
+
+# S3-compatible services (MinIO, SeaweedFS, ...) — optional
+# aws_s3_endpoint = http://localhost:9000
+# aws_s3_force_path_style = true
 
 # API Keys
 youtube_api_key = your-youtube-key
@@ -354,6 +382,8 @@ google_cse_id = your-cse-id
 # gemini_model = gemini-2.0-flash
 # openai_api_key = sk-...
 # openai_model = gpt-4o-mini
+# cheaperinference_api_key = ci_live_...
+# cheaperinference_model = gpt-5.4-mini
 ```
 
 **Priority order:** File settings override environment variables. Environment variables override defaults.
@@ -365,13 +395,17 @@ That lets you:
 
 **Note:** AI credentials behave differently. If ANY AI key is set in `.fed`, ALL AI environment variables are ignored. See [Per-Folder AI Configuration](#per-folder-ai-configuration) for details.
 
-### Editing .fed in the App
+### Editing .fed Safely
 
-The `.fed` file appears in the explorer panel with a gear icon. You can click it to edit directly in FrankMD:
+The `.fed` file is deliberately hidden from the explorer and blocked from the
+generic note routes. It can contain credentials, so FrankMD never opens it in
+the note editor or sends it through note-processing features such as AI grammar
+correction.
 
-- The toolbar and preview panel are hidden when editing config files (they only appear for markdown files)
-- Changes are auto-saved like any other file
-- **Live reload**: When you save `.fed`, the UI immediately applies your changes (theme, font, etc.)
+Use Settings for the options exposed in the UI, or edit `.fed` directly on the
+host with a text editor and reload FrankMD. Prefer environment variables for
+API keys and other secrets; keep `.fed` readable only by its owner when it does
+contain credentials.
 
 ### Available Settings
 
@@ -384,18 +418,22 @@ The `.fed` file appears in the explorer panel with a gear icon. You can click it
 | `preview_zoom` | integer | 100 | Preview zoom percentage (50-200) |
 | `sidebar_visible` | boolean | true | Show explorer panel on startup |
 | `typewriter_mode` | boolean | false | Enable typewriter mode on startup |
-| `vim_mode` | boolean | false | Vim keybindings in the editor |
+| `vim_mode` | boolean | false | Enable Vim mode on startup |
 | `images_path` | string | - | Local images directory path |
+| `media_storage_provider` | string | `local` | Destination for new media uploads: `local` or `s3`; S3 requires its credentials and bucket |
 | `image_upload_extensions` | string | `.jpg,.jpeg,.png,.gif,.webp,.bmp` | Comma-separated file extensions accepted by the image drag-and-drop upload |
 | `video_upload_extensions` | string | `.mp4,.webm,.mkv,.mov,.avi,.m4v,.ogv` | Comma-separated file extensions accepted by the video drag-and-drop upload |
 | `aws_access_key_id` | string | - | AWS access key for S3 |
 | `aws_secret_access_key` | string | - | AWS secret key for S3 |
 | `aws_s3_bucket` | string | - | S3 bucket name |
 | `aws_region` | string | - | AWS region |
+| `aws_s3_endpoint` | string | - | Custom S3-compatible endpoint (MinIO, SeaweedFS, ...); leave unset for AWS |
+| `aws_s3_force_path_style` | boolean | `false` | Use path-style URLs (bucket in the path); required by most self-hosted S3 services |
 | `youtube_api_key` | string | - | YouTube Data API key |
 | `google_api_key` | string | - | Google API key |
 | `google_cse_id` | string | - | Google Custom Search Engine ID |
-| `ai_provider` | string | auto | AI provider: auto, ollama, openrouter, anthropic, gemini, openai |
+| `google_cse_endpoint` | string | - | Custom Search JSON endpoint; leave unset for Google's own (`https://www.googleapis.com/customsearch/v1`) |
+| `ai_provider` | string | auto | AI provider: auto, ollama, openrouter, anthropic, gemini, openai, cheaperinference |
 | `ai_model` | string | (per provider) | Override model for any provider |
 | `ollama_api_base` | string | - | Ollama API base URL (e.g., http://localhost:11434/v1) |
 | `ollama_model` | string | llama3.2:latest | Ollama model |
@@ -407,22 +445,8 @@ The `.fed` file appears in the explorer panel with a gear icon. You can click it
 | `gemini_model` | string | gemini-2.0-flash | Gemini model |
 | `openai_api_key` | string | - | OpenAI API key |
 | `openai_model` | string | gpt-4o-mini | OpenAI model |
-
-### Vim Mode
-
-Set `vim_mode = true` in `.fed` for vim keybindings in the editor. It applies
-immediately on save, like the other editor settings — no restart needed.
-
-Two things behave differently with vim mode on:
-
-- **Escape is two-stage while typing.** In normal mode Escape still closes
-  dialogs and the find bar as usual. In insert or visual mode the first Escape
-  leaves that mode (vim owns the key there) and a second one reaches the app.
-- **Some Ctrl bindings stay with the app on Windows/Linux.** `Ctrl+F`, `Ctrl+N`,
-  `Ctrl+P`, `Ctrl+E`, `Ctrl+B`, `Ctrl+I` and `Ctrl+V` keep their FrankMD/browser
-  meaning rather than vim's, so the app shortcuts keep working. `Ctrl+D`/`Ctrl+U`
-  still page, and `Ctrl+Q` gives blockwise visual in place of `Ctrl+V`. macOS is
-  unaffected, since app shortcuts use Cmd there.
+| `cheaperinference_api_key` | string | - | Cheaper Inference API key |
+| `cheaperinference_model` | string | gpt-5.4-mini | Cheaper Inference model |
 
 ### Environment Variables
 
@@ -439,7 +463,7 @@ Environment variables are global defaults. Use them for Docker deployments or wh
 
 ### Optional: Image Hosting (AWS S3)
 
-To upload images to S3 instead of using local paths:
+Configure these values to make S3 available, then select **S3** in Settings or an upload dialog. Both controls update the same `media_storage_provider` preference in the notes directory's `.fed` file. Configuring credentials alone does not change the default Local destination.
 
 | Variable | Description |
 |----------|-------------|
@@ -447,6 +471,21 @@ To upload images to S3 instead of using local paths:
 | `AWS_SECRET_ACCESS_KEY` | Your AWS secret key |
 | `AWS_S3_BUCKET` | S3 bucket name |
 | `AWS_REGION` | AWS region (e.g., `us-east-1`) |
+
+### Media Storage and the Library
+
+The active destination applies to image and video uploads, browser-folder uploads, dropped files, pasted images, AI-generated images, and optional saved copies. Local uploads are stored under `NOTES_PATH/images` or `NOTES_PATH/videos`. AI images returned as URLs are downloaded into the selected storage, just like generated image data. Web, Google, and Pinterest results can still be inserted as direct links; select **Save a copy in the active storage** to keep a copy.
+
+If selected S3 settings are removed or invalid, FrankMD saves Local as the upload provider and briefly shows a warning. Rejected S3 credentials, a missing bucket, or denied upload access trigger the same recovery. An upload that discovers the problem stops without saving a permanent local copy; retry it to use Local. Temporary connection failures, throttling, and server errors leave S3 selected and report an upload error. If the preference cannot be saved, S3 remains selected and uploads stay blocked. Temporary processing files are cleaned up. Switching providers affects future uploads; it does not move existing files or rewrite note references.
+
+The image picker's **Upload** tab accepts new files. Its **Library** tab browses two local collections:
+
+- **Note images**: managed files under `NOTES_PATH/images`, shown by default.
+- **Server image folder**: existing images under `images_path` / `IMAGES_PATH`, available when configured.
+
+Inserting an existing picker Library image keeps its existing reference even when S3 is active. The main Media Library follows the active provider: Local shows managed files under `NOTES_PATH`, while S3 shows supported media below the FrankMD-owned `frankmd/` object prefix. S3 objects can be previewed, inserted, deleted, and renamed in place. Objects saved under a custom key outside `frankmd/` remain outside the managed Library so FrankMD cannot expose or delete unrelated bucket content. Renaming or deleting an object can invalidate existing note references; S3 URL usage cannot be determined locally, so the Library reports it as unknown.
+
+For API clients, upload endpoints use the persisted provider when `upload_to_s3` is omitted. A legacy flag that conflicts with that provider returns a validation error. `POST /images/import` saves exactly one `url` or configured server-image `path` to the active provider, with optional `resize`, `s3_key`, and `s3_prefix` parameters. The older S3-specific upload endpoints require S3 to be the active provider.
 
 ### Optional: YouTube Search
 
@@ -483,11 +522,16 @@ To enable Google Images tab (in addition to the free web search):
 |----------|-------------|
 | `GOOGLE_API_KEY` | Your Google API key |
 | `GOOGLE_CSE_ID` | Your Custom Search Engine ID |
+| `GOOGLE_CSE_ENDPOINT` | Optional. Another endpoint that answers in the Custom Search JSON format; unset means Google's own |
+
+A custom endpoint receives the configured Google API key, search engine ID, and
+user search terms. Prefer HTTPS unless the endpoint is on a trusted local network.
 
 **In-app setup:** You can also configure this directly in the `.fed` file:
 ```ini
 google_api_key = your-google-api-key
 google_cse_id = your-custom-search-engine-id
+# google_cse_endpoint = https://search.example.com/customsearch/v1
 ```
 
 When not configured, the Google Images tab shows setup instructions with a link to this documentation.
@@ -501,9 +545,10 @@ FrankMD has an AI grammar and spelling checker. Click the "AI" button in the edi
 **Supported Providers** (priority order in auto mode):
 1. **OpenAI** - GPT models
 2. **Anthropic** - Claude models
-3. **Google Gemini** - Gemini models
-4. **OpenRouter** - Multiple providers, pay-per-use
+3. **OpenRouter** - Multiple providers, pay-per-use
+4. **Cheaper Inference** - OpenAI-compatible gateway
 5. **Ollama** - Local, free, private
+6. **Google Gemini** - Gemini models (last for text; its key mainly covers image generation)
 
 When multiple providers are configured, FrankMD uses the first available one in the priority order above. You can override this with `ai_provider = <provider>`.
 
@@ -573,9 +618,22 @@ openai_api_key = sk-...
 openai_model = gpt-4o-mini
 ```
 
+#### Option 6: Cheaper Inference
+
+Cheaper Inference is an OpenAI-compatible gateway.
+One API key gives access to models from several labs:
+
+1. Get an API key from [cheaperinference.com](https://cheaperinference.com)
+2. Configure in `.fed`:
+
+```ini
+cheaperinference_api_key = ci_live_...
+cheaperinference_model = gpt-5.4-mini
+```
+
 #### Provider Selection
 
-By default, FrankMD uses the first configured provider in priority order (OpenAI -> Anthropic -> Gemini -> OpenRouter -> Ollama). To force a specific provider:
+By default, FrankMD uses the first configured provider in priority order (OpenAI -> Anthropic -> OpenRouter -> Cheaper Inference -> Ollama -> Gemini). To force a specific provider:
 
 ```ini
 ai_provider = anthropic
@@ -615,6 +673,7 @@ This is useful for:
 | Anthropic | claude-sonnet-4-20250514 |
 | Gemini | gemini-2.0-flash |
 | OpenAI | gpt-4o-mini |
+| Cheaper Inference | gpt-5.4-mini |
 
 **Usage:**
 - Click the "AI" button in the toolbar while editing a note
@@ -684,6 +743,29 @@ Typewriter mode (`Ctrl+\`) keeps the editor centered for long writing sessions:
   <em>Typewriter mode: distraction-free writing with centered cursor</em>
 </p>
 
+## Vim Mode
+
+Vim mode is **off by default**. Toggle it from the header button (the `Vi` glyph) or set `vim_mode = true` in your `.fed` file. When on, the editor uses modal editing (powered by the CodeMirror Vim keymap) with a status indicator showing the current mode. Existing app shortcuts (`Ctrl+S`, `Ctrl+P`, …) keep working alongside it.
+
+Standard Vim motions and editing work (`hjkl`, `w/b/e`, `d/c/y/p`, `v`/`V`, `/`, `n`, `.`, counts, registers, macros, …). In addition, these `:` ex-commands map to FrankMD features:
+
+| Command | Action |
+|---|---|
+| `:w` / `:write` | Save the note |
+| `:q` / `:quit` | Close open menus / dialogs |
+| `:wq` / `:x` | Save, then close menus |
+| `:e` / `:find` | Open the file finder |
+| `:Explore` | Toggle the sidebar |
+| `:n` / `:next` | Open the next note |
+| `:prev` | Open the previous note |
+| `:help` | Open the in-app help (Vim tab) |
+
+Notes autosave, so `:w` simply forces an immediate save. There is no Lua/plugin engine — this is modal editing and ex-commands only. See the **Vim Mode** tab in the in-app help (`:help` or F1) for the full reference.
+
+On Windows and Linux, where FrankMD binds `Ctrl`, the shortcuts the app already owns stay with the app rather than Vim: `Ctrl+F`, `Ctrl+N`, `Ctrl+P`, `Ctrl+E`, `Ctrl+B`, `Ctrl+I` and `Ctrl+V`. `Ctrl+D`/`Ctrl+U` still page, and `Ctrl+Q` gives blockwise visual in place of `Ctrl+V`. macOS is unaffected, since app shortcuts use `Cmd` there.
+
+Under Vim mode, the "undo note creation?" prompt that normally appears when you press `Ctrl+Z` at the very start of a new note's history is intentionally disabled. Vim's own undo owns `Ctrl+Z` in this mode, so the creation boundary defers until vim's undo depth is exhausted instead of interrupting you with a dialog.
+
 This keeps your typing position steady on the page, which reduces eye movement during longer writing sessions.
 
 ## Hugo Blog Post Support
@@ -703,7 +785,7 @@ FrankMD can create Hugo-compatible blog posts. When you click the "New Note" but
 
 When you create a Hugo blog post with a title like "My Amazing Post Title", FrankMD will:
 
-1. Create the directory structure: `YYYY/MM/DD/my-amazing-post-title/`
+1. Create the directory structure: `blog/YYYY/MM/DD/my-amazing-post-title/` (or under an explicitly chosen folder)
 2. Create `index.md` inside with Hugo frontmatter:
 
 ```yaml
@@ -846,7 +928,7 @@ FrankMD ships with 18 built-in color themes, plus [Omarchy](https://omarchy.org)
 | Solarized Light | Classic light color scheme |
 | Tokyo Night | High-contrast night theme |
 
-**Omarchy sync:** If you run the [Omarchy](https://omarchy.org) desktop environment, FrankMD detects your terminal theme and adds it as a selectable "Omarchy" option. Switching your terminal theme updates FrankMD in real time.
+**Omarchy sync:** If you run the [Omarchy](https://omarchy.org) desktop environment, FrankMD reads the active palette from `~/.local/state/omarchy/current/theme/colors.toml` and adds it as a selectable "Omarchy" option. Switching your terminal theme updates FrankMD in real time. The `fed` Bash and Fish launchers mount that state directory read-only inside Docker; older Omarchy installations using `~/.config/omarchy/current/theme/alacritty.toml` remain supported.
 
 Change themes from the dropdown in the top-right corner. Your preference is saved to the `.fed` file.
 
@@ -990,6 +1072,61 @@ docker run -p 7591:80 -v $(pwd)/notes:/rails/notes frankmd
 ## License
 
 MIT License - see [LICENSE](LICENSE) for details.
+
+## Creation destination
+
+New Note (including Ctrl+N) and New Folder use the single selected Explorer folder.
+With no folder selected, a file selected, or multiple items selected, they use the
+notes root. Clear the Explorer selection to create at the root. The dialog shows
+the destination before creation. Hugo templates use `blog` instead of this
+automatic folder selection; explicitly chosen context-menu or Hugo workspace
+destinations are preserved.
+
+## Home and shared recent files
+
+Use the Home action in the sidebar footer to return to Home. It shows five recent
+Markdown files with their relative opening times. Show more reveals the remaining
+history (up to ten files) and scrolls down; Show less returns to five. The recent
+section is omitted when history is empty. History is shared by browsers connected
+to the same notes workspace. Only paths and opening timestamps are stored in `.fed`; note contents
+are not copied. FrankMD updates history after renames and moves, removes deleted
+entries, and filters files deleted outside the app when Home loads. Temporary
+connection and permission failures do not erase history. Clearing shared history
+affects every device using that notes folder. Opening notes still works if history
+cannot be saved. Independent servers using asynchronous folder synchronization
+follow that synchronization tool's conflict behavior.
+
+## Surround selected text
+
+Select text and type `*`, `_`, a backtick, `~`, `^`, or `=` to surround it with
+matching Markdown markers. The inner text stays selected: typing `*` twice gives
+bold, and typing `=` twice gives highlighted text. Existing formatting shortcuts
+keep their toggle behavior. Multiple and backward selections are preserved;
+empty cursors keep normal typing behavior. Pasting and IME composition are not
+changed. Backticks inside the selection use a longer delimiter automatically.
+
+## Enlarge preview images
+
+Click an image in the Markdown preview, or focus it and press Enter/Space, to open
+an image overlay. Close it with the top-right button, Escape, or the backdrop.
+Linked images retain their link behavior and have a separate enlarge button.
+Images fit the viewport, and closing the overlay returns keyboard focus to the
+image control (or the preview if the image was replaced while it was open).
+
+## Create a custom theme
+
+In Settings → General, choose **Customize theme**. Start from a built-in theme,
+name your palette, and change the accent, background, and text colors. Advanced
+colors include surfaces, borders, selection, headings, status colors, and code
+syntax roles. The application and sample note preview changes immediately;
+Cancel or Escape restores the previous appearance. Save writes the custom theme
+and its selection to `.fed`, so browsers using the same notes workspace can use
+it. One custom theme is saved per workspace; Customize opens it for further edits.
+
+Unchanged colors inherit from the base theme. **Reset colors** clears overrides,
+and low-contrast combinations display a warning. Built-in themes remain available
+in the theme selector. Fonts and sizes retain their existing Editor settings.
+Custom themes accept color values only, without arbitrary CSS or external assets.
 
 ## Contributing
 

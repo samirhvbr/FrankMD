@@ -29,6 +29,11 @@ export function createEditorTheme(options = {}) {
       color: "var(--theme-text-primary)"
     },
 
+    // Override CodeMirror's unlayered dotted focus outline.
+    "&.cm-editor.cm-focused": {
+      outline: "none"
+    },
+
     // Content area (scroller)
     ".cm-scroller": {
       fontFamily: fontFamily,
@@ -39,6 +44,7 @@ export function createEditorTheme(options = {}) {
     // Content container
     ".cm-content": {
       caretColor: "var(--theme-text-primary)",
+      marginInline: "auto",
       padding: "1rem 2rem"
     },
 
@@ -157,11 +163,22 @@ export function createEditorTheme(options = {}) {
       backgroundColor: "var(--theme-bg-secondary)"
     },
 
-    // Fat cursor (for vim mode if added later)
-    ".cm-fat-cursor": {
-      backgroundColor: "var(--theme-accent)",
-      color: "var(--theme-accent-text)"
+    ".cm-tooltip.cm-tooltip-autocomplete > ul": {
+      height: "auto",
+      maxHeight: "16em",
+      overflowY: "auto"
+    },
+
+    ".cm-tooltip-autocomplete .frankmd-completion-icon": {
+      width: "1em",
+      height: "1em",
+      display: "inline-block",
+      marginRight: "0.5em",
+      verticalAlign: "middle",
+      opacity: "0.75"
     }
+    // NOTE: vim's .cm-fat-cursor is styled in codemirror_extensions.js instead —
+    // the library sets its colours at Prec.highest, which outranks this theme.
   }, { dark: true }) // Assume dark mode, CSS variables handle actual theme
 }
 

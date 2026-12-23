@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { Application } from "@hotwired/stimulus"
+import * as RailsRequest from "@rails/request.js"
 import { setupJsdomGlobals } from "../helpers/jsdom_globals.js"
 import ThemeController from "../../../app/javascript/controllers/theme_controller.js"
 
@@ -33,7 +34,7 @@ describe("ThemeController", () => {
 
     document.body.innerHTML = `
       <div data-controller="theme" data-theme-initial-value="dark">
-        <span data-theme-target="currentTheme"></span>
+        <button data-theme-target="button"></button><span data-theme-target="currentTheme"></span>
         <div data-theme-target="menu" class="hidden"></div>
       </div>
     `
@@ -45,6 +46,7 @@ describe("ThemeController", () => {
     return new Promise((resolve) => {
       setTimeout(() => {
         controller = application.getControllerForElementAndIdentifier(element, "theme")
+        controller.buttonTarget.getBoundingClientRect = () => ({ top: 100, bottom: 140, left: 100, right: 260 })
         resolve()
       }, 0)
     })
@@ -53,6 +55,48 @@ describe("ThemeController", () => {
   afterEach(() => {
     application.stop()
     vi.restoreAllMocks()
+  })
+
+  describe("custom themes", () => {
+    const palette = { version: 1, name: '<img src=x onerror="evil()">', base: "nord", colors: { accent: "#112233" } }
+
+    it("escapes the name, uses base mode, and removes overrides on cancellation", () => {
+      const snapshot = controller.captureTheme()
+      controller.previewCustom(palette)
+      expect(document.documentElement.dataset.theme).toBe("nord")
+      expect(document.documentElement.style.getPropertyValue("--theme-accent")).toBe("#112233")
+      expect(controller.menuTarget.querySelector("img")).toBeNull()
+      expect(controller.currentThemeTarget.textContent).toBe(palette.name)
+      controller.restoreTheme(snapshot)
+      expect(document.documentElement.dataset.theme).toBe("dark")
+      expect(document.documentElement.style.getPropertyValue("--theme-accent")).toBe("")
+    })
+
+    it("applies updated palette data even when the saved theme id is unchanged", () => {
+      controller.customValue = palette
+      controller.currentThemeId = "custom"
+      controller.applyTheme()
+      window.dispatchEvent(new CustomEvent("frankmd:config-changed", { detail: {
+        theme: "custom", customTheme: { ...palette, colors: { accent: "#abcdef" } }
+      } }))
+      expect(document.documentElement.style.getPropertyValue("--theme-accent")).toBe("#abcdef")
+      controller.currentThemeId = "light"
+      controller.applyTheme()
+      expect(document.documentElement.style.getPropertyValue("--theme-accent")).toBe("")
+      expect(document.documentElement.classList.contains("dark")).toBe(false)
+    })
+
+    it("ignores a delayed Omarchy response after a custom preview starts", async () => {
+      let resolve
+      global.fetch.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+      controller.currentThemeId = "omarchy"
+      controller.applyTheme()
+      controller.previewCustom(palette)
+      resolve({ ok: true, json: async () => ({ variables: {}, is_dark: false, theme_name: "old" }) })
+      await new Promise(done => setTimeout(done, 0))
+      expect(document.documentElement.dataset.theme).toBe("nord")
+      expect(document.documentElement.style.getPropertyValue("--theme-accent")).toBe("#112233")
+    })
   })
 
   describe("static themes", () => {
@@ -108,6 +152,12 @@ describe("ThemeController", () => {
   })
 
   describe("selectTheme()", () => {
+    beforeEach(() => {
+      // These tests cover the UI response to selection; persistence has its
+      // own tests below. Keep real debounce timers from leaking between tests.
+      vi.spyOn(controller, "saveThemeConfig").mockImplementation(() => {})
+    })
+
     it("updates current theme", () => {
       const event = { currentTarget: { dataset: { theme: "nord" } } }
       controller.selectTheme(event)
@@ -264,12 +314,15 @@ describe("ThemeController", () => {
     })
 
     it("debounces multiple calls", async () => {
+      // connect() runs an async Omarchy availability check before rendering.
+      await vi.waitFor(() => {
+        expect(controller.menuTarget.querySelector("button")).not.toBeNull()
+      })
+
+      const patch = vi.spyOn(RailsRequest, "patch").mockResolvedValue({ ok: true })
       vi.useFakeTimers()
 
       try {
-        // Clear any prior fetch calls (e.g. omarchy availability check)
-        fetch.mockClear()
-
         controller.saveThemeConfig("nord")
         controller.saveThemeConfig("gruvbox")
         controller.saveThemeConfig("tokyo-night")
@@ -277,10 +330,11 @@ describe("ThemeController", () => {
         vi.advanceTimersByTime(500)
         await vi.runAllTimersAsync()
 
-        expect(fetch).toHaveBeenCalledTimes(1)
-        expect(fetch).toHaveBeenCalledWith("/config", expect.objectContaining({
-          body: JSON.stringify({ theme: "tokyo-night" })
-        }))
+        expect(patch).toHaveBeenCalledTimes(1)
+        expect(patch).toHaveBeenCalledWith("/config", {
+          body: { theme: "tokyo-night" },
+          responseKind: "json"
+        })
       } finally {
         vi.useRealTimers()
       }
@@ -328,12 +382,12 @@ describe("ThemeController", () => {
   describe("disconnect()", () => {
     it("removes event listeners", () => {
       const removeEventListenerSpy = vi.spyOn(window, "removeEventListener")
-      const docRemoveEventListenerSpy = vi.spyOn(document, "removeEventListener")
+      const disconnectDropdownSpy = vi.spyOn(controller.dropdown, "disconnect")
 
       controller.disconnect()
 
       expect(removeEventListenerSpy).toHaveBeenCalledWith("frankmd:config-changed", controller.boundConfigListener)
-      expect(docRemoveEventListenerSpy).toHaveBeenCalledWith("click", controller.boundClickOutside)
+      expect(disconnectDropdownSpy).toHaveBeenCalled()
     })
 
     it("clears pending timeout", () => {
@@ -378,7 +432,7 @@ describe("ThemeController with system dark preference", () => {
 
     document.body.innerHTML = `
       <div data-controller="theme">
-        <span data-theme-target="currentTheme"></span>
+        <button data-theme-target="button"></button><span data-theme-target="currentTheme"></span>
         <div data-theme-target="menu" class="hidden"></div>
       </div>
     `
@@ -390,6 +444,7 @@ describe("ThemeController with system dark preference", () => {
     return new Promise((resolve) => {
       setTimeout(() => {
         controller = application.getControllerForElementAndIdentifier(element, "theme")
+        controller.buttonTarget.getBoundingClientRect = () => ({ top: 100, bottom: 140, left: 100, right: 260 })
         resolve()
       }, 0)
     })
@@ -448,7 +503,7 @@ describe("ThemeController with Omarchy available", () => {
 
     document.body.innerHTML = `
       <div data-controller="theme" data-theme-initial-value="dark">
-        <span data-theme-target="currentTheme"></span>
+        <button data-theme-target="button"></button><span data-theme-target="currentTheme"></span>
         <div data-theme-target="menu" class="hidden"></div>
       </div>
     `
@@ -460,6 +515,7 @@ describe("ThemeController with Omarchy available", () => {
     return new Promise((resolve) => {
       setTimeout(() => {
         controller = application.getControllerForElementAndIdentifier(element, "theme")
+        controller.buttonTarget.getBoundingClientRect = () => ({ top: 100, bottom: 140, left: 100, right: 260 })
         resolve()
       }, 0)
     })

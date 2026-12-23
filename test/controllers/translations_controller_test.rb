@@ -34,6 +34,7 @@ class TranslationsControllerTest < ActionDispatch::IntegrationTest
     assert translations.key?("success")
     assert translations.key?("editor")
     assert translations.key?("sidebar")
+    assert translations.key?("library")
   end
 
   test "show returns correct English translations" do
@@ -47,6 +48,8 @@ class TranslationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Save", translations["common"]["save"]
     assert_equal "Saved", translations["status"]["saved"]
     assert_equal "Note not found", translations["errors"]["note_not_found"]
+    assert_equal "Media Library", translations["library"]["title"]
+    assert_equal "Images", translations["library"]["images"]
   end
 
   # === Locale Switching via ENV ===
@@ -64,6 +67,8 @@ class TranslationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Cancelar", translations["common"]["cancel"]
     assert_equal "Salvar", translations["common"]["save"]
     assert_equal "Salvo", translations["status"]["saved"]
+    assert_equal "Biblioteca de mídia", translations["library"]["title"]
+    assert_equal "Vídeos", translations["library"]["videos"]
   end
 
   test "show returns Spanish translations when ENV locale is es" do
@@ -79,6 +84,26 @@ class TranslationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Cancelar", translations["common"]["cancel"]
     assert_equal "Guardar", translations["common"]["save"]
     assert_equal "Guardado", translations["status"]["saved"]
+  end
+
+  test "show fills missing locale keys from English translations" do
+    ENV["FRANKMD_LOCALE"] = "es"
+    original_locale = I18n.locale
+
+    # Simulate an incomplete locale section while leaving the shared backend intact.
+    english_common = I18n.t("common", locale: :en, default: {})
+    I18n.stubs(:t).returns({})
+    I18n.stubs(:t).with("common", locale: :en, default: {}).returns(english_common)
+    I18n.stubs(:t).with("common", locale: :es, default: {}).returns(save: "Guardar")
+
+    get translations_url, as: :json
+    assert_response :success
+
+    translations = JSON.parse(response.body)["translations"]
+    assert_equal "Guardar", translations.dig("common", "save")
+    assert_equal "Cancel", translations.dig("common", "cancel")
+  ensure
+    I18n.locale = original_locale if original_locale
   end
 
   test "show returns Japanese translations when ENV locale is ja" do
@@ -197,6 +222,89 @@ class TranslationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "all supported locales have translations for issue 187 dialog copy" do
+    required_paths = %w[
+      dialogs.log_viewer.title_logs
+      dialogs.log_viewer.title_config
+      dialogs.log_viewer.refresh
+      dialogs.log_viewer.close
+      dialogs.log_viewer.logs
+      dialogs.log_viewer.config
+      dialogs.log_viewer.loading
+      dialogs.log_viewer.empty_logs
+      dialogs.log_viewer.line_count_one
+      dialogs.log_viewer.line_count
+      dialogs.log_viewer.error_loading_logs
+      dialogs.log_viewer.no_config_file
+      dialogs.log_viewer.key_count_one
+      dialogs.log_viewer.key_count
+      dialogs.log_viewer.error_loading_config
+      dialogs.log_viewer.config_file_label
+      dialogs.log_viewer.file_exists_label
+      dialogs.log_viewer.ai_configured_label
+      dialogs.log_viewer.yes
+      dialogs.log_viewer.no
+      dialogs.log_viewer.ai_configured_yes
+      dialogs.log_viewer.ai_configured_no
+      dialogs.log_viewer.key
+      dialogs.log_viewer.value
+      dialogs.log_viewer.source
+      dialogs.log_viewer.env_var
+      dialogs.log_viewer.source_default
+      dialogs.log_viewer.null_value
+      dialogs.log_viewer.empty_config
+      dialogs.file_finder.preview_error
+      dialogs.image_picker.processing_image
+      dialogs.image_picker.search_keywords_required
+      dialogs.image_picker.search_failed
+      dialogs.image_picker.search_result_one
+      dialogs.image_picker.search_result_many
+      dialogs.image_picker.no_images_found
+      dialogs.image_picker.no_images_in_folder
+      dialogs.image_picker.folder_showing_recent
+      dialogs.image_picker.folder_images_found_one
+      dialogs.image_picker.folder_images_found_many
+      dialogs.image_picker.folder_api_not_supported
+      dialogs.image_picker.folder_access_failed
+      dialogs.image_picker.folder_read_failed
+      dialogs.image_picker.image_load_failed
+      dialogs.image_picker.image_delete_failed
+      dialogs.image_picker.image_upload_failed
+      dialogs.image_picker.ai_prompt_required
+      dialogs.image_picker.ai_not_configured
+      dialogs.image_picker.ai_generation_failed
+      dialogs.image_picker.ai_no_generated_data
+      dialogs.image_picker.ai_save_failed
+      dialogs.image_picker.no_file_extension
+      dialogs.ai_diff.get_key_from
+      dialogs.text_format.bold
+      dialogs.text_format.italic
+      dialogs.text_format.strikethrough
+      dialogs.text_format.highlight
+      dialogs.text_format.subscript
+      dialogs.text_format.superscript
+      dialogs.text_format.link
+      dialogs.video.url_hint_youtube
+      dialogs.video.url_hint_file
+    ]
+
+    %w[en pt-BR pt-PT es he ja ko].each do |locale|
+      ENV["FRANKMD_LOCALE"] = locale
+      get translations_url, as: :json
+      translations = JSON.parse(response.body)["translations"]
+
+      required_paths.each do |path|
+        value = translations.dig(*path.split("."))
+        assert value.is_a?(String) && !value.empty?, "Locale #{locale} is missing #{path}"
+      end
+
+      youtube_hint = translations.dig("dialogs", "video", "url_hint_youtube")
+      file_hint = translations.dig("dialogs", "video", "url_hint_file")
+      assert_match(/\Ahttps?:\/\//, youtube_hint, "Locale #{locale} should start the YouTube hint with its URL example")
+      assert_match(/\A\//, file_hint, "Locale #{locale} should start the video file hint with its path example")
+    end
+  end
+
   # === Invalid Locale Handling ===
 
   test "invalid locale falls back to default" do
@@ -207,6 +315,45 @@ class TranslationsControllerTest < ActionDispatch::IntegrationTest
 
     # Should fall back to English
     assert_equal "en", data["locale"]
+  end
+
+  # === Locale-Specific Values ===
+
+  test "completed Spanish entries remain localized in the endpoint" do
+    ENV["FRANKMD_LOCALE"] = "es"
+
+    get translations_url, as: :json
+    assert_response :success
+
+    translations = JSON.parse(response.body)["translations"]
+    assert_equal "El título es obligatorio", translations["errors"]["title_required"]
+    assert_equal "Permiso denegado. Es posible que no tengas acceso a este archivo o carpeta.",
+                 translations["errors"]["permission_denied"]
+
+    assert_equal "Se perdió la conexión. La edición está desactivada hasta que se restablezca.",
+                 translations.dig("connection", "offline_message")
+  end
+
+  test "locale values win over English for shared keys" do
+    ENV["FRANKMD_LOCALE"] = "es"
+
+    get translations_url, as: :json
+    assert_response :success
+
+    translations = JSON.parse(response.body)["translations"]
+    assert_equal "Guardar", translations["common"]["save"]
+    assert_equal "Cancelar", translations["common"]["cancel"]
+  end
+
+  test "requesting English returns the English tree unchanged" do
+    ENV["FRANKMD_LOCALE"] = "en"
+
+    get translations_url, as: :json
+    assert_response :success
+
+    translations = JSON.parse(response.body)["translations"]
+    assert_equal "Title is required", translations.dig("errors", "title_required")
+    assert_equal "Save", translations.dig("common", "save")
   end
 
   # === Priority: .fed file > ENV > default ===

@@ -11,6 +11,7 @@ class AiServiceTest < ActiveSupport::TestCase
       OPENAI_API_KEY OPENROUTER_API_KEY ANTHROPIC_API_KEY
       GEMINI_API_KEY OLLAMA_API_BASE AI_PROVIDER AI_MODEL
       OPENAI_MODEL OPENROUTER_MODEL ANTHROPIC_MODEL GEMINI_MODEL OLLAMA_MODEL
+      CHEAPERINFERENCE_API_KEY CHEAPERINFERENCE_MODEL
       IMAGE_GENERATION_MODEL
     ].each do |key|
       @original_env[key] = ENV[key]
@@ -60,8 +61,13 @@ class AiServiceTest < ActiveSupport::TestCase
     assert AiService.enabled?
   end
 
+  test "enabled? returns true when Cheaper Inference key is set" do
+    ENV["CHEAPERINFERENCE_API_KEY"] = "ci_live_test"
+    assert AiService.enabled?
+  end
+
   # Provider priority tests (auto mode)
-  # Priority: openai > anthropic > openrouter > ollama > gemini
+  # Priority: openai > anthropic > openrouter > cheaperinference > ollama > gemini
   # Gemini is lowest because its key is primarily for image generation (Imagen)
   test "current_provider returns openai when multiple providers available" do
     ENV["OLLAMA_API_BASE"] = "http://localhost:11434"
@@ -134,6 +140,11 @@ class AiServiceTest < ActiveSupport::TestCase
   test "current_model returns gemini default model" do
     ENV["GEMINI_API_KEY"] = "gemini-test"
     assert_equal "gemini-2.0-flash", AiService.current_model
+  end
+
+  test "current_model returns cheaperinference default model" do
+    ENV["CHEAPERINFERENCE_API_KEY"] = "ci_live_test"
+    assert_equal "gpt-5.4-mini", AiService.current_model
   end
 
   test "current_model returns openrouter default model" do
@@ -283,16 +294,45 @@ class AiServiceTest < ActiveSupport::TestCase
   test "fix_grammar returns error on API failure" do
     ENV["OPENAI_API_KEY"] = "sk-test-key"
 
+    canary = "private-note-canary sk-synthetic-secret"
+    Rails.logger.expects(:error).with do |message|
+      message.include?("StandardError") && !message.include?(canary)
+    end
+
     mock_chat = stub
     mock_chat.stubs(:with_instructions).returns(mock_chat)
-    mock_chat.stubs(:ask).raises(StandardError.new("API connection failed"))
+    mock_chat.stubs(:ask).raises(StandardError.new(canary))
 
     RubyLLM.stubs(:chat).returns(mock_chat)
 
     result = AiService.fix_grammar("Some text")
 
     assert result[:error].present?
-    assert_includes result[:error], "API connection failed"
+    assert_equal "AI provider request failed", result[:error]
+    refute_includes result[:error], canary
+  end
+
+  test "fix_grammar does not log an API key fragment" do
+    ENV["OPENAI_API_KEY"] = "sk-sensitive-key"
+    messages = []
+    Rails.logger.stubs(:info) { |message| messages << message }
+    mock_response = stub(content: "Corrected")
+    mock_chat = stub
+    mock_chat.stubs(:with_instructions).returns(mock_chat)
+    mock_chat.stubs(:ask).returns(mock_response)
+    RubyLLM.stubs(:chat).returns(mock_chat)
+
+    AiService.fix_grammar("Some text")
+
+    refute messages.any? { |message| message.include?("sk-sensiti") }
+  end
+
+  test "fix_grammar rejects an Ollama URL without an HTTP scheme" do
+    ENV["OLLAMA_API_BASE"] = "file:///etc/passwd"
+
+    result = AiService.fix_grammar("Some text")
+
+    assert_equal "AI provider request failed", result[:error]
   end
 
   test "fix_grammar works with anthropic provider" do
@@ -311,14 +351,55 @@ class AiServiceTest < ActiveSupport::TestCase
     assert_equal "anthropic", result[:provider]
   end
 
+  test "fix_grammar sends cheaperinference through the OpenAI provider with its API base" do
+    ENV["CHEAPERINFERENCE_API_KEY"] = "ci_live_test"
+
+    mock_response = stub(content: "Fixed by Cheaper Inference")
+    mock_chat = stub
+    mock_chat.stubs(:with_instructions).returns(mock_chat)
+    mock_chat.stubs(:ask).returns(mock_response)
+
+    RubyLLM.expects(:chat)
+      .with(model: "gpt-5.4-mini", provider: :openai, protocol: :chat_completions, assume_model_exists: true)
+      .returns(mock_chat)
+
+    result = AiService.fix_grammar("Input text")
+
+    assert_equal "Fixed by Cheaper Inference", result[:corrected]
+    assert_equal "cheaperinference", result[:provider]
+    assert_equal "gpt-5.4-mini", result[:model]
+    assert_equal "ci_live_test", RubyLLM.config.openai_api_key
+    assert_equal "https://api.cheaperinference.com/v1", RubyLLM.config.openai_api_base
+  ensure
+    RubyLLM.configure do |config|
+      config.openai_api_key = nil
+      config.openai_api_base = nil
+    end
+  end
+
+  test "fix_grammar clears the Cheaper Inference API base for other providers" do
+    ENV["OPENAI_API_KEY"] = "sk-openai-test"
+    RubyLLM.configure { |config| config.openai_api_base = "https://api.cheaperinference.com/v1" }
+
+    mock_response = stub(content: "Fixed by OpenAI")
+    mock_chat = stub
+    mock_chat.stubs(:with_instructions).returns(mock_chat)
+    mock_chat.stubs(:ask).returns(mock_response)
+    RubyLLM.stubs(:chat).returns(mock_chat)
+
+    result = AiService.fix_grammar("Input text")
+
+    assert_equal "openai", result[:provider]
+    assert_nil RubyLLM.config.openai_api_base,
+      "an OpenAI request must not inherit the Cheaper Inference base URL"
+    assert_equal "sk-openai-test", RubyLLM.config.openai_api_key
+  end
+
   # === Image generation response parsing ===
 
-  test "extract_image_from_response extracts base64 from RubyLLM Content with attachments" do
+  test "extract_image_from_response extracts base64 from a Message with attachments" do
     mock_attachment = stub(content: "binary_image_data", mime_type: "image/png")
-    mock_content = stub(attachments: [ mock_attachment ], text: "Image generated")
-    mock_content.stubs(:is_a?).returns(false)
-    mock_content.stubs(:is_a?).with(RubyLLM::Content).returns(true)
-    mock_response = stub(content: mock_content)
+    mock_response = stub(attachments: [ mock_attachment ], content: "Image generated")
 
     result = AiService.extract_image_from_response(mock_response, "google/gemini-3.1-flash-image-preview")
 
@@ -329,18 +410,15 @@ class AiServiceTest < ActiveSupport::TestCase
   end
 
   test "extract_image_from_response returns error when no attachments" do
-    mock_content = stub(attachments: [], text: "I cannot generate that image")
-    mock_content.stubs(:is_a?).returns(false)
-    mock_content.stubs(:is_a?).with(RubyLLM::Content).returns(true)
-    mock_response = stub(content: mock_content)
+    mock_response = stub(attachments: [], content: "I cannot generate that image")
 
     result = AiService.extract_image_from_response(mock_response, "model")
 
     assert_equal "No image data in response", result[:error]
   end
 
-  test "extract_image_from_response handles plain string content" do
-    mock_response = stub(content: "Some text response")
+  test "extract_image_from_response returns error for a text-only response" do
+    mock_response = stub(attachments: [], content: "Some text response")
 
     result = AiService.extract_image_from_response(mock_response, "model")
 
@@ -372,6 +450,8 @@ class AiServiceImageGenerationTest < ActiveSupport::TestCase
     @config_stub.stubs(:effective_ai_model).returns("openai/gpt-4o-mini")
     @config_stub.stubs(:get_ai).returns(nil)
     @config_stub.stubs(:get_ai).with("openrouter_api_key").returns("sk-or-test-key")
+    @config_stub.stubs(:upload_extensions).with("image_upload_extensions").returns(%w[.jpg .jpeg .png .gif .webp .bmp])
+    @config_stub.stubs(:upload_extensions).with("video_upload_extensions").returns(%w[.mp4 .webm])
     @config_stub.stubs(:ai_configured_in_file?).returns(false)
     # Allow openrouter_key_for_images to find the key via instance_variable_get
     @config_stub.stubs(:instance_variable_get).with(:@values).returns({ "openrouter_api_key" => "sk-or-test-key" })
@@ -391,10 +471,7 @@ class AiServiceImageGenerationTest < ActiveSupport::TestCase
 
   test "generate_image text-only returns image data on success" do
     mock_attachment = stub(content: "png_binary_data", mime_type: "image/png")
-    mock_content = stub(attachments: [ mock_attachment ], text: "Image generated")
-    mock_content.stubs(:is_a?).returns(false)
-    mock_content.stubs(:is_a?).with(RubyLLM::Content).returns(true)
-    mock_response = stub(content: mock_content)
+    mock_response = stub(attachments: [ mock_attachment ], content: "Image generated")
 
     mock_chat = stub
     mock_chat.stubs(:with_params).returns(mock_chat)
@@ -410,18 +487,22 @@ class AiServiceImageGenerationTest < ActiveSupport::TestCase
   end
 
   test "generate_image handles API error" do
+    canary = "private-prompt-canary sk-synthetic-secret"
+    Rails.logger.expects(:error).with do |message|
+      message.include?("StandardError") && !message.include?(canary)
+    end
     mock_chat = stub
     mock_chat.stubs(:with_params).returns(mock_chat)
-    mock_chat.stubs(:ask).raises(StandardError.new("OpenRouter API error: Invalid prompt"))
+    mock_chat.stubs(:ask).raises(StandardError.new(canary))
     RubyLLM.stubs(:chat).returns(mock_chat)
 
     result = AiService.generate_image("bad prompt")
 
     assert result[:error].present?
-    assert_includes result[:error], "Invalid prompt"
+    assert_equal "Image generation failed", result[:error]
   end
 
-  test "generate_image with reference passes content with attachment" do
+  test "generate_image with reference passes the image via with:" do
     # Create a reference image file
     ref_path = create_test_note("ref_image.png")
     png_data = [
@@ -435,14 +516,11 @@ class AiServiceImageGenerationTest < ActiveSupport::TestCase
     File.binwrite(ref_path, png_data)
 
     mock_attachment = stub(content: "edited_binary_data", mime_type: "image/jpeg")
-    mock_content = stub(attachments: [ mock_attachment ], text: "Edited image")
-    mock_content.stubs(:is_a?).returns(false)
-    mock_content.stubs(:is_a?).with(RubyLLM::Content).returns(true)
-    mock_response = stub(content: mock_content)
+    mock_response = stub(attachments: [ mock_attachment ], content: "Edited image")
 
     mock_chat = stub
     mock_chat.stubs(:with_params).returns(mock_chat)
-    mock_chat.stubs(:ask).with(instance_of(RubyLLM::Content)).returns(mock_response)
+    mock_chat.stubs(:ask).with("Make it brighter", with: instance_of(String)).returns(mock_response)
     RubyLLM.stubs(:chat).returns(mock_chat)
 
     result = AiService.generate_image("Make it brighter", reference_image_path: "ref_image.png")
@@ -454,10 +532,7 @@ class AiServiceImageGenerationTest < ActiveSupport::TestCase
   end
 
   test "generate_image handles text-only response (no image generated)" do
-    mock_content = stub(attachments: [], text: "I cannot generate that image")
-    mock_content.stubs(:is_a?).returns(false)
-    mock_content.stubs(:is_a?).with(RubyLLM::Content).returns(true)
-    mock_response = stub(content: mock_content)
+    mock_response = stub(attachments: [], content: "I cannot generate that image")
 
     mock_chat = stub
     mock_chat.stubs(:with_params).returns(mock_chat)
@@ -471,14 +546,11 @@ class AiServiceImageGenerationTest < ActiveSupport::TestCase
 
   test "generate_image falls back to text-only when reference image not found" do
     mock_attachment = stub(content: "fallback_data", mime_type: "image/png")
-    mock_content = stub(attachments: [ mock_attachment ], text: "Generated")
-    mock_content.stubs(:is_a?).returns(false)
-    mock_content.stubs(:is_a?).with(RubyLLM::Content).returns(true)
-    mock_response = stub(content: mock_content)
+    mock_response = stub(attachments: [ mock_attachment ], content: "Generated")
 
     mock_chat = stub
     mock_chat.stubs(:with_params).returns(mock_chat)
-    # When ref image not found, prompt is passed as string (not Content)
+    # When the ref image is not found, the prompt is asked with no attachment.
     mock_chat.stubs(:ask).with("A cat").returns(mock_response)
     RubyLLM.stubs(:chat).returns(mock_chat)
 

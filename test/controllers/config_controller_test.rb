@@ -28,6 +28,8 @@ class ConfigControllerTest < ActionDispatch::IntegrationTest
     assert settings.key?("preview_zoom")
     assert settings.key?("sidebar_visible")
     assert settings.key?("typewriter_mode")
+    assert settings.key?("show_stats")
+    assert settings.key?("cursor_recenter_on_click")
 
     # Should include features
     assert data.key?("features")
@@ -50,6 +52,8 @@ class ConfigControllerTest < ActionDispatch::IntegrationTest
     assert_equal 100, settings["preview_zoom"]
     assert_equal true, settings["sidebar_visible"]
     assert_equal false, settings["typewriter_mode"]
+    assert_equal false, settings["show_stats"]
+    assert_equal false, settings["cursor_recenter_on_click"]
   end
 
   test "show returns configured values from file" do
@@ -57,6 +61,8 @@ class ConfigControllerTest < ActionDispatch::IntegrationTest
       theme = gruvbox
       editor_font = hack
       typewriter_mode = true
+      show_stats = true
+      cursor_recenter_on_click = true
     CONFIG
 
     get config_url, as: :json
@@ -68,9 +74,30 @@ class ConfigControllerTest < ActionDispatch::IntegrationTest
     assert_equal "gruvbox", settings["theme"]
     assert_equal "hack", settings["editor_font"]
     assert_equal true, settings["typewriter_mode"]
+    assert_equal true, settings["show_stats"]
+    assert_equal true, settings["cursor_recenter_on_click"]
   end
 
   # === update ===
+
+  test "media provider is exposed and persisted through configuration endpoints" do
+    get config_url, as: :json
+    assert_equal "local", response.parsed_body["settings"]["media_storage_provider"]
+    patch config_url, params: { media_storage_provider: "local" }, as: :json
+    assert_response :success
+    assert_equal "local", Config.new.get("media_storage_provider")
+    get images_config_url, as: :json
+    assert_equal "local", response.parsed_body["media_storage_provider"]
+  end
+
+  test "media provider rejects unknown providers and unconfigured S3" do
+    Config.any_instance.stubs(:feature_available?).with(:s3_upload).returns(false)
+    %w[unknown s3].each do |provider|
+      patch config_url, params: { media_storage_provider: provider }, as: :json
+      assert_response :unprocessable_entity
+      assert_equal "local", Config.new.get("media_storage_provider")
+    end
+  end
 
   test "update saves UI settings" do
     patch config_url, params: { theme: "dark", editor_font_size: 18 }, as: :json
@@ -133,12 +160,14 @@ class ConfigControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update handles boolean values" do
-    patch config_url, params: { typewriter_mode: true, sidebar_visible: false }, as: :json
+    patch config_url, params: { typewriter_mode: true, sidebar_visible: false, cursor_recenter_on_click: true, show_stats: true }, as: :json
     assert_response :success
 
     data = JSON.parse(response.body)
     assert_equal true, data["settings"]["typewriter_mode"]
     assert_equal false, data["settings"]["sidebar_visible"]
+    assert_equal true, data["settings"]["cursor_recenter_on_click"]
+    assert_equal true, data["settings"]["show_stats"]
   end
 
   test "update writes font settings to file" do

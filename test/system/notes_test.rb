@@ -6,14 +6,18 @@ class NotesTest < ApplicationSystemTestCase
   test "visiting the home page shows the app" do
     visit root_url
 
-    assert_selector "header", text: "FrankMD"
+    # Home intentionally hides the document header (issue #255); the explorer
+    # and the Home introduction are what the landing page must show.
+    assert_selector "header[hidden] [data-app-target='documentTitle'][disabled]", visible: :all
+    assert_selector "#home-title", text: "FrankMD"
     assert_selector "[data-app-target='fileTree']"
   end
 
-  test "empty state shows placeholder message" do
+  test "home hides the editor placeholder and shows its own introduction" do
     visit root_url
 
-    assert_selector "[data-app-target='editorPlaceholder']", text: "Select a note to edit"
+    assert_no_text "Select a note to edit"
+    assert_selector ".home-intro .home-description"
   end
 
   test "existing notes appear in the file tree" do
@@ -30,10 +34,13 @@ class NotesTest < ApplicationSystemTestCase
     create_test_note("test.md", "# Test Content\n\nHello world")
 
     visit root_url
-    find("[data-path='test.md']").click
+    note = find("[data-path='test.md'][data-type='file']")
+    note.click
 
     assert_selector "[data-app-target='currentPath']", text: "test"
     assert_selector ".cm-editor", visible: true
+    assert_selector "[data-path='test.md'].explorer-selected:focus"
+    refute_selector ".cm-content:focus"
   end
 
   test "creating a new note via dialog" do
@@ -48,17 +55,12 @@ class NotesTest < ApplicationSystemTestCase
     # Click the new note button using JavaScript for reliability
     page.execute_script("document.querySelector('button[title=\"New Note (Ctrl+N)\"]').click()")
 
-    # Wait for note type dialog to open
-    assert_selector "[data-file-operations-target='noteTypeDialog'][open]", wait: 3
+    # The single New Note dialog opens directly (no type-selection step)
+    assert_selector "[data-file-operations-target='newNoteDialog'][open]", wait: 3
 
-    # Select "Empty Document" type
-    click_button "Empty Document"
-
-    # Wait for name input dialog to open
-    assert_selector "[data-file-operations-target='newItemDialog'][open]", wait: 2
-
-    # Fill in the dialog (placeholder is set dynamically to "Note name")
-    within "[data-file-operations-target='newItemDialog']" do
+    # Empty Document is selected by default; fill in the name and create
+    within "[data-file-operations-target='newNoteDialog']" do
+      assert_selector "[data-template='empty'][aria-pressed='true']"
       fill_in placeholder: "Note name", with: "brand_new_note"
       click_button "Create"
     end
@@ -69,6 +71,57 @@ class NotesTest < ApplicationSystemTestCase
     # Note should appear in tree
     assert_selector "[data-path='brand_new_note.md']", wait: 3
     assert @test_notes_dir.join("brand_new_note.md").exist?
+  end
+
+  test "creating a new hugo post via dialog" do
+    visit root_url
+
+    # Wait for page to fully load
+    assert_selector "[data-app-target='fileTree']"
+    sleep 0.5
+
+    page.execute_script("document.querySelector('button[title=\"New Note (Ctrl+N)\"]').click()")
+
+    assert_selector "[data-file-operations-target='newNoteDialog'][open]", wait: 3
+
+    within "[data-file-operations-target='newNoteDialog']" do
+      # Switch to the Hugo Blog Post card
+      find("[data-template='hugo']").click
+      assert_selector "[data-template='hugo'][aria-pressed='true']"
+
+      fill_in placeholder: "Note name", with: "Hello World"
+      click_button "Create"
+    end
+
+    assert_no_selector "dialog[open]", wait: 2
+
+    # Toolbar Hugo posts create dated page bundles inside blog.
+    date_path = Time.current.strftime("%Y/%m/%d")
+    expected = @test_notes_dir.join("blog", date_path, "hello-world", "index.md")
+    assert expected.exist?, "expected #{expected} to exist"
+    assert_selector "[data-path='blog/#{date_path}/hello-world/index.md']", wait: 3
+    assert_not @test_notes_dir.join(date_path, "hello-world", "index.md").exist?
+  end
+
+  test "new note dialog template card titles do not clip in longer locales" do
+    # Spanish has the longest card labels ("Publicación de Blog Hugo", 24ch);
+    # titles must wrap rather than truncate (issue #151).
+    visit root_url(locale: "es")
+    assert_selector "[data-app-target='fileTree']"
+    sleep 0.5
+
+    page.execute_script("document.querySelector('button[title=\"Nueva Nota (Ctrl+N)\"]').click()")
+    assert_selector "[data-file-operations-target='newNoteDialog'][open]", wait: 3
+
+    clipped = page.evaluate_script(<<~JS)
+      (function() {
+        const dlg = document.querySelector("[data-file-operations-target='newNoteDialog']");
+        return Array.from(dlg.querySelectorAll("[data-file-operations-target='newNoteTemplateCard'] .font-medium"))
+          .filter(el => el.scrollWidth > el.clientWidth + 1)
+          .map(el => el.textContent);
+      })()
+    JS
+    assert_equal [], clipped, "template card titles are clipped: #{clipped.join(', ')}"
   end
 
   test "creating a new folder via dialog" do
@@ -158,7 +211,19 @@ class NotesTest < ApplicationSystemTestCase
   end
 
   test "theme picker can change theme" do
+    create_test_note("settings-preview.md", "# Settings Preview")
     visit root_url
+    find("[data-path='settings-preview.md'][data-type='file']").click
+    assert_selector "[data-app-target='currentPath']", text: "settings-preview"
+
+    find("[data-app-target='previewToggle']").click
+    assert_selector "[data-app-target='previewPanel']:not(.hidden)"
+    assert_equal "true", find("[data-app-target='previewToggle']")["aria-pressed"]
+
+    find("button[title='Open Settings']").click
+    assert_selector "dialog[data-app-target='settingsDialog'][open]", wait: 2
+    assert_nil find("[data-app-target='settingsToggle']")["aria-pressed"]
+    assert_selector "[data-app-target='previewPanel']:not(.hidden)"
 
     # Get initial theme text
     initial_theme = find("[data-theme-target='currentTheme']").text
@@ -183,6 +248,25 @@ class NotesTest < ApplicationSystemTestCase
     # Theme should have changed
     new_theme = find("[data-theme-target='currentTheme']").text
     refute_equal initial_theme, new_theme, "Theme should have changed"
+
+    find("dialog[open] [data-action='click->settings#closeSettings']").click
+    assert_no_selector "dialog[data-app-target='settingsDialog'][open]", wait: 2
+    assert_selector "[data-app-target='settingsToggle']:not([aria-pressed])"
+    assert_equal "true", find("[data-app-target='previewToggle']")["aria-pressed"]
+    assert_selector "[data-app-target='previewPanel']:not(.hidden)"
+
+    find("button[title='Open Settings']").click
+    assert_selector "dialog[data-app-target='settingsDialog'][open]", wait: 2
+    page.execute_script("document.getElementById('settings-dialog').dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+    assert_no_selector "dialog[data-app-target='settingsDialog'][open]", wait: 2
+
+    find("button[title='Open Settings']").click
+    assert_selector "dialog[data-app-target='settingsDialog'][open]", wait: 2
+    find("dialog[open]").send_keys(:escape)
+    assert_no_selector "dialog[data-app-target='settingsDialog'][open]", wait: 2
+    assert_selector "[data-app-target='settingsToggle']:not([aria-pressed])"
+    assert_equal "true", find("[data-app-target='previewToggle']")["aria-pressed"]
+    assert_selector "[data-app-target='previewPanel']:not(.hidden)"
   end
 
   test "context menu appears on right-click" do
@@ -229,6 +313,45 @@ class NotesTest < ApplicationSystemTestCase
     refute @test_notes_dir.join("old_name.md").exist?
   end
 
+  test "renames the selected Explorer note with F2" do
+    create_test_note("keyboard_rename.md", "Content")
+
+    visit root_url
+    note = find("[data-path='keyboard_rename.md'][data-type='file']")
+    note.click
+    note.send_keys(:f2)
+
+    assert_selector "dialog[open]"
+    within "dialog[open]" do
+      fill_in with: "renamed_note"
+      click_button "Rename"
+    end
+
+    assert_selector "[data-path='renamed_note.md']", wait: 3
+    assert @test_notes_dir.join("renamed_note.md").exist?
+    refute @test_notes_dir.join("keyboard_rename.md").exist?
+  end
+
+  test "renames the selected Explorer folder with F2" do
+    create_test_folder("keyboard_rename_folder")
+    create_test_note("keyboard_rename_folder/nested.md", "Nested note")
+
+    visit root_url
+    folder = find("[data-path='keyboard_rename_folder'][data-type='folder']")
+    folder.click
+    folder.send_keys(:f2)
+
+    assert_selector "dialog[open]"
+    within "dialog[open]" do
+      fill_in with: "renamed_folder"
+      click_button "Rename"
+    end
+
+    assert_selector "[data-path='renamed_folder'][data-type='folder']", wait: 3
+    assert @test_notes_dir.join("renamed_folder/nested.md").exist?
+    refute @test_notes_dir.join("keyboard_rename_folder").exist?
+  end
+
   test "deleting a note via context menu" do
     create_test_note("to_delete.md")
 
@@ -237,16 +360,96 @@ class NotesTest < ApplicationSystemTestCase
     # Right-click and delete
     find("[data-path='to_delete.md']").right_click
 
-    # Accept the confirmation
-    accept_confirm do
-      within "[data-app-target='contextMenu']" do
-        click_button "Delete"
-      end
+    within "[data-app-target='contextMenu']" do
+      click_button "Delete"
     end
+    find('dialog[role="alertdialog"] button', text: "Delete").click
 
     # Note should be gone
     assert_no_selector "[data-path='to_delete.md']", wait: 3
     refute @test_notes_dir.join("to_delete.md").exist?
+  end
+
+  test "Ctrl selection deletes multiple notes from the context menu" do
+    create_test_note("first_selected.md", "First")
+    create_test_note("second_selected.md", "Second")
+
+    visit root_url
+    first_note = find("[data-path='first_selected.md'][data-type='file']")
+    first_note.click
+    second_note = find("[data-path='second_selected.md'][data-type='file']")
+
+    page.driver.browser.action
+      .key_down(:control)
+      .click(second_note.native)
+      .key_up(:control)
+      .perform
+
+    assert_selector "[data-path='first_selected.md'].explorer-selected"
+    assert_selector "[data-path='second_selected.md'].explorer-selected"
+    assert_selector "[data-app-target='currentPath']", text: "first_selected"
+
+    first_note = find("[data-path='first_selected.md'][data-type='file']")
+    first_note.right_click
+    within "[data-app-target='contextMenu']" do
+      click_button "Delete"
+    end
+    assert_selector 'dialog[role="alertdialog"]', text: "2 selected items"
+    find('dialog[role="alertdialog"] button', text: "Delete").click
+
+    assert_no_selector "[data-path='first_selected.md']", wait: 3
+    assert_no_selector "[data-path='second_selected.md']", wait: 3
+    refute @test_notes_dir.join("first_selected.md").exist?
+    refute @test_notes_dir.join("second_selected.md").exist?
+  end
+
+  test "deletes the focused Explorer note with Delete after confirmation" do
+    create_test_note("keyboard_delete.md", "Keep this note")
+
+    visit root_url
+    note = find("[data-path='keyboard_delete.md'][data-type='file']")
+    note.click
+    assert_selector "[data-path='keyboard_delete.md'].explorer-selected"
+
+    find("[data-path='keyboard_delete.md'][data-type='file']").send_keys(:delete)
+    assert_selector 'dialog[role="alertdialog"]'
+    find('dialog[role="alertdialog"] button', text: "Delete").click
+
+    assert_no_selector "[data-path='keyboard_delete.md']", wait: 3
+    refute @test_notes_dir.join("keyboard_delete.md").exist?
+  end
+
+  test "selecting a folder keeps expansion and Delete removes its subtree" do
+    create_test_folder("keyboard_folder")
+    create_test_note("keyboard_folder/nested.md", "Nested note")
+
+    visit root_url
+    folder = find("[data-path='keyboard_folder'][data-type='folder']")
+    folder.click
+
+    assert_selector "[data-path='keyboard_folder'].explorer-selected"
+    assert_selector "[data-path='keyboard_folder/nested.md']", visible: true
+
+    folder.send_keys(:delete)
+    assert_selector 'dialog[role="alertdialog"]'
+    find('dialog[role="alertdialog"] button', text: "Delete").click
+
+    assert_no_selector "[data-path='keyboard_folder']", wait: 3
+    refute @test_notes_dir.join("keyboard_folder").exist?
+  end
+
+  test "Delete in the editor removes text instead of deleting the selected note" do
+    create_test_note("editor_delete.md", "abc")
+
+    visit root_url
+    find("[data-path='editor_delete.md'][data-type='file']").click
+    assert_selector ".cm-line", text: "abc"
+
+    find(".cm-content").send_keys(:home, :delete)
+
+    assert_selector ".cm-line", text: "bc"
+    assert @test_notes_dir.join("editor_delete.md").exist?
+    assert_no_selector 'dialog[role="alertdialog"]'
   end
 
   # Table Editor Tests
@@ -259,7 +462,8 @@ class NotesTest < ApplicationSystemTestCase
 
     # Toolbar should be visible
     assert_selector "[data-app-target='editorToolbar']", visible: true
-    assert_selector "button[title='Insert/Edit Table']"
+    find("[data-app-target='overflowToggle']").click
+    assert_selector "[role='menuitem']", text: "Insert/Edit Table"
   end
 
   test "table editor dialog opens and shows grid" do
@@ -269,7 +473,7 @@ class NotesTest < ApplicationSystemTestCase
     find("[data-path='table_test.md']").click
 
     # Click table button
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     # Dialog should open with grid
     assert_selector "dialog[open]"
@@ -282,7 +486,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='table_cols.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -303,7 +507,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='table_rows.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -324,7 +528,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='insert_table.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -374,7 +578,7 @@ class NotesTest < ApplicationSystemTestCase
     sleep 0.2
 
     # Open table editor
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -391,7 +595,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='context_table.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -415,7 +619,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='move_col.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -445,7 +649,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='move_row.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -476,7 +680,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='del_col.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -500,7 +704,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='del_row.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -524,7 +728,7 @@ class NotesTest < ApplicationSystemTestCase
 
     visit root_url
     find("[data-path='no_del_header.md']").click
-    find("button[title='Insert/Edit Table']").click
+    open_table_editor
 
     assert_selector "dialog[open]"
 
@@ -558,6 +762,13 @@ class NotesTest < ApplicationSystemTestCase
     assert_selector "button[title='Insert Image']"
   ensure
     ENV["IMAGES_PATH"] = original_images_path
+  end
+
+  private
+
+  def open_table_editor
+    find("[data-app-target='overflowToggle']").click
+    find("[role='menuitem']", text: "Insert/Edit Table", exact_text: true).click
   end
 end
 
@@ -625,6 +836,8 @@ class NotesWithImagesTest < ApplicationSystemTestCase
     sleep 0.5
 
     find("button[title='Insert Image']").click
+    find("[data-image-picker-target='tabLocal']").click
+    find("[data-local-images-target='collection'] option[value='server']").select_option
 
     assert_selector "dialog[open]"
     assert_selector ".image-grid-item", count: 2
@@ -640,6 +853,8 @@ class NotesWithImagesTest < ApplicationSystemTestCase
     sleep 0.5
 
     find("button[title='Insert Image']").click
+    find("[data-image-picker-target='tabLocal']").click
+    find("[data-local-images-target='collection'] option[value='server']").select_option
     assert_selector "dialog[open]"
 
     # Initially both images visible
@@ -662,6 +877,8 @@ class NotesWithImagesTest < ApplicationSystemTestCase
     sleep 0.5
 
     find("button[title='Insert Image']").click
+    find("[data-image-picker-target='tabLocal']").click
+    find("[data-local-images-target='collection'] option[value='server']").select_option
     assert_selector "dialog[open]"
 
     # Click on image
@@ -685,6 +902,8 @@ class NotesWithImagesTest < ApplicationSystemTestCase
     sleep 0.5
 
     find("button[title='Insert Image']").click
+    find("[data-image-picker-target='tabLocal']").click
+    find("[data-local-images-target='collection'] option[value='server']").select_option
     assert_selector "dialog[open]"
 
     # Wait for images to load then select one
@@ -714,6 +933,8 @@ class NotesWithImagesTest < ApplicationSystemTestCase
     sleep 0.5
 
     find("button[title='Insert Image']").click
+    find("[data-image-picker-target='tabLocal']").click
+    find("[data-local-images-target='collection'] option[value='server']").select_option
     assert_selector "dialog[open]"
 
     # Wait for images to load then select one
@@ -747,6 +968,8 @@ class NotesWithImagesTest < ApplicationSystemTestCase
     sleep 0.5
 
     find("button[title='Insert Image']").click
+    find("[data-image-picker-target='tabLocal']").click
+    find("[data-local-images-target='collection'] option[value='server']").select_option
     assert_selector "dialog[open]"
 
     # Wait for images to load then select one

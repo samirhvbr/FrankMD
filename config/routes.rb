@@ -1,6 +1,14 @@
 Rails.application.routes.draw do
   root "notes#index"
 
+  get "login", to: "sessions#new"
+  post "login", to: "sessions#create"
+  delete "logout", to: "sessions#destroy"
+
+  get "recent_files", to: "recent_files#index"
+  post "recent_files", to: "recent_files#create"
+  delete "recent_files", to: "recent_files#destroy"
+
   # Notes API
   get "notes/tree", to: "notes#tree"
   get "notes/search", to: "notes#search"
@@ -21,16 +29,25 @@ Rails.application.routes.draw do
   get "images/config", to: "images#status"
   get "images", to: "images#index"
   get "images/preview/*path", to: "images#preview", as: :image_preview, format: false
+  delete "images/file/*path", to: "images#destroy", as: :image_file, format: false
   post "images/upload", to: "images#upload"
   post "images/upload_to_s3", to: "images#upload_to_s3"
   post "images/upload_external_to_s3", to: "images#upload_external_to_s3"
   post "images/upload_base64", to: "images#upload_base64"
+  post "images/import", to: "images#import"
   get "images/search_web", to: "images#search_web"
   get "images/search_google", to: "images#search_google"
   get "images/search_pinterest", to: "images#search_pinterest"
 
   # Media API (video drag-and-drop uploads)
   post "media/upload", to: "media#upload"
+
+  # Local media Library
+  get "library/picker", to: "library#picker"
+  get "library/usage", to: "library#usage"
+  get "library", to: "library#index"
+  patch "library/file/*path", to: "library#rename", as: :rename_library_file, format: false
+  delete "library/file/*path", to: "library#destroy", as: :library_file, format: false
 
   # YouTube API
   get "youtube/config", to: "youtube#status"

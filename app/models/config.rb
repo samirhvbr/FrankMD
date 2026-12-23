@@ -4,27 +4,35 @@
 # Provides defaults from ENV variables that can be overridden per-folder.
 class Config
   CONFIG_FILE = ".fed"
-  CONFIG_VERSION = 2  # Increment when adding new settings
+  LOCK_FILE = ".frankmd-config.lock"
+  CONFIG_VERSION = 7  # Increment when adding new settings
 
   # All configurable options with their defaults and types
   SCHEMA = {
     # UI Settings
     "theme" => { default: nil, type: :string, env: nil },
+    "recent_files" => { default: [], type: :json, env: nil },
+    "custom_theme" => { default: nil, type: :custom_theme, env: nil },
     "locale" => { default: "en", type: :string, env: "FRANKMD_LOCALE" },
     "editor_font" => { default: "cascadia-code", type: :string, env: nil },
     "editor_font_size" => { default: 14, type: :integer, env: nil },
     "preview_zoom" => { default: 100, type: :integer, env: nil },
     "sidebar_visible" => { default: true, type: :boolean, env: nil },
+    "view_mode" => { default: "split", type: :string, env: nil },
     "typewriter_mode" => { default: false, type: :boolean, env: nil },
+    "cursor_recenter_on_click" => { default: false, type: :boolean, env: nil },
+    "vim_mode" => { default: false, type: :boolean, env: nil },
+    "scroll_sync" => { default: true, type: :boolean, env: nil },
     "editor_indent" => { default: 2, type: :integer, env: nil },
     "editor_line_numbers" => { default: 0, type: :integer, env: nil },
+    "show_stats" => { default: false, type: :boolean, env: nil },
     "editor_width" => { default: 72, type: :integer, env: nil },
-    "vim_mode" => { default: false, type: :boolean, env: nil },
 
     # Paths (ENV defaults)
     "images_path" => { default: nil, type: :string, env: "IMAGES_PATH" },
 
     # Accepted drag-and-drop upload extensions (comma-separated)
+    "media_storage_provider" => { default: "local", type: :string, env: nil },
     "image_upload_extensions" => { default: ".jpg,.jpeg,.png,.gif,.webp,.bmp", type: :string, env: "IMAGE_UPLOAD_EXTENSIONS" },
     "video_upload_extensions" => { default: ".mp4,.webm,.mkv,.mov,.avi,.m4v,.ogv", type: :string, env: "VIDEO_UPLOAD_EXTENSIONS" },
 
@@ -33,6 +41,11 @@ class Config
     "aws_secret_access_key" => { default: nil, type: :string, env: "AWS_SECRET_ACCESS_KEY" },
     "aws_s3_bucket" => { default: nil, type: :string, env: "AWS_S3_BUCKET" },
     "aws_region" => { default: nil, type: :string, env: "AWS_REGION" },
+    # Custom S3-compatible endpoint (MinIO, SeaweedFS, ...). When set, uploads
+    # go to this endpoint instead of AWS. force_path_style is what most
+    # self-hosted services need (bucket in the path, not the hostname).
+    "aws_s3_endpoint" => { default: nil, type: :string, env: "AWS_S3_ENDPOINT" },
+    "aws_s3_force_path_style" => { default: false, type: :boolean, env: "AWS_S3_FORCE_PATH_STYLE" },
 
     # YouTube API (ENV default)
     "youtube_api_key" => { default: nil, type: :string, env: "YOUTUBE_API_KEY" },
@@ -40,6 +53,9 @@ class Config
     # Google Custom Search (ENV defaults)
     "google_api_key" => { default: nil, type: :string, env: "GOOGLE_API_KEY" },
     "google_cse_id" => { default: nil, type: :string, env: "GOOGLE_CSE_ID" },
+    # Custom Search JSON endpoint. When unset, image search calls Google's
+    # own (https://www.googleapis.com/customsearch/v1).
+    "google_cse_endpoint" => { default: nil, type: :string, env: "GOOGLE_CSE_ENDPOINT" },
 
     # AI/LLM Settings (ENV defaults)
     "ai_provider" => { default: "auto", type: :string, env: "AI_PROVIDER" },
@@ -54,9 +70,15 @@ class Config
     "gemini_model" => { default: "gemini-2.0-flash", type: :string, env: "GEMINI_MODEL" },
     "openai_api_key" => { default: nil, type: :string, env: "OPENAI_API_KEY" },
     "openai_model" => { default: "gpt-4o-mini", type: :string, env: "OPENAI_MODEL" },
+    "cheaperinference_api_key" => { default: nil, type: :string, env: "CHEAPERINFERENCE_API_KEY" },
+    "cheaperinference_model" => { default: "gpt-5.4-mini", type: :string, env: "CHEAPERINFERENCE_MODEL" },
 
     # Hugo blog post settings
     "hugo_path_style" => { default: "dated", type: :string, env: "HUGO_PATH_STYLE" },
+
+    # Access control: when set, all endpoints (except health/login) require
+    # this token. Set via ENV (recommended) or directly in .fed on disk.
+    "auth_token" => { default: nil, type: :string, env: "FRANKMD_AUTH_TOKEN" },
 
     # AI Image Generation
     "image_generation_model" => { default: "google/gemini-3.1-flash-image-preview", type: :string, env: "IMAGE_GENERATION_MODEL" }
@@ -64,6 +86,7 @@ class Config
 
   # Keys that should not be exposed to the frontend (sensitive)
   SENSITIVE_KEYS = %w[
+    auth_token
     aws_access_key_id
     aws_secret_access_key
     youtube_api_key
@@ -72,28 +95,35 @@ class Config
     openrouter_api_key
     anthropic_api_key
     gemini_api_key
+    cheaperinference_api_key
   ].freeze
 
   # Keys that are UI settings (saved from frontend)
   UI_KEYS = %w[
     theme
+    custom_theme
     locale
     editor_font
     editor_font_size
     preview_zoom
     sidebar_visible
+    view_mode
     typewriter_mode
+    cursor_recenter_on_click
+    vim_mode
+    scroll_sync
     editor_indent
     editor_line_numbers
+    show_stats
     editor_width
-    vim_mode
+    media_storage_provider
   ].freeze
 
   # AI provider priority (default order when ai_provider = "auto")
   # OpenAI first as most reliable, then cloud providers, then local
   # Gemini is last because its API key is primarily for image generation (Imagen)
   # This allows using Anthropic for text while Gemini handles images
-  AI_PROVIDER_PRIORITY = %w[openai anthropic openrouter ollama gemini].freeze
+  AI_PROVIDER_PRIORITY = %w[openai anthropic openrouter cheaperinference ollama gemini].freeze
 
   # AI credential keys - if ANY of these are set in .fed, ignore ALL AI ENV vars
   # This allows users to override their global ENV config per-folder
@@ -104,6 +134,7 @@ class Config
     anthropic_api_key
     gemini_api_key
     openai_api_key
+    cheaperinference_api_key
   ].freeze
 
   # Template sections for config file (used for upgrades)
@@ -134,8 +165,10 @@ class Config
         "# preview_zoom = 100",
         "# sidebar_visible = true",
         "# typewriter_mode = false",
+        "# cursor_recenter_on_click = false",
+        "# show_stats = false",
         "",
-        "# Vim keybindings in the editor",
+        "# Vim mode: hjkl navigation, modal editing, and : ex-commands (default: false)",
         "# vim_mode = false",
         "",
         "# Editor indent: 0 = tab, 1-6 = spaces (default: 2)",
@@ -161,6 +194,9 @@ class Config
         "",
         "# Media Uploads (drag-and-drop)",
         "",
+        "# Destination for new media: local or s3 (requires AWS S3 configuration).",
+        "# media_storage_provider = local",
+        "",
         "# Comma-separated file extensions accepted by the image/video drop tabs.",
         "# image_upload_extensions = .jpg,.jpeg,.png,.gif,.webp,.bmp",
         "# video_upload_extensions = .mp4,.webm,.mkv,.mov,.avi,.m4v,.ogv"
@@ -175,7 +211,12 @@ class Config
         "# aws_access_key_id = your-access-key",
         "# aws_secret_access_key = your-secret-key",
         "# aws_s3_bucket = your-bucket-name",
-        "# aws_region = us-east-1"
+        "# aws_region = us-east-1",
+        "",
+        "# S3-compatible services (MinIO, SeaweedFS, ...): set a custom endpoint",
+        "# and force path-style URLs (bucket in the path).",
+        "# aws_s3_endpoint = http://localhost:9000",
+        "# aws_s3_force_path_style = true"
       ]
     },
     {
@@ -194,7 +235,12 @@ class Config
         "# Google Custom Search (for image search)",
         "",
         "# google_api_key = your-google-api-key",
-        "# google_cse_id = your-custom-search-engine-id"
+        "# google_cse_id = your-custom-search-engine-id",
+        "",
+        "# Another endpoint that answers in the Custom Search JSON format",
+        "# (leave unset for Google's own). It receives the Google API key,",
+        "# search engine ID, and search terms; prefer HTTPS outside trusted networks.",
+        "# google_cse_endpoint = https://www.googleapis.com/customsearch/v1"
       ]
     },
     {
@@ -217,7 +263,7 @@ class Config
       lines: [
         "",
         "# AI/LLM (for grammar checking)",
-        "# Provider priority when ai_provider = auto: openai > anthropic > openrouter > ollama > gemini",
+        "# Provider priority when ai_provider = auto: openai > anthropic > openrouter > cheaperinference > ollama > gemini",
         "# Gemini is lowest priority for text (its key is mainly for image generation)",
         "",
         "# ai_provider = auto",
@@ -238,6 +284,10 @@ class Config
         "# OpenRouter (multiple providers, pay-per-use)",
         "# openrouter_api_key = sk-or-...",
         "# openrouter_model = openai/gpt-4o-mini",
+        "",
+        "# Cheaper Inference (OpenAI-compatible gateway)",
+        "# cheaperinference_api_key = ci_live_...",
+        "# cheaperinference_model = gpt-5.4-mini",
         "",
         "# Ollama (local, free) - for privacy, requires local setup",
         "# ollama_api_base = http://localhost:11434",
@@ -282,9 +332,14 @@ class Config
     return false unless SCHEMA.key?(key)
 
     casted = cast_value(value, SCHEMA[key][:type])
+    format_value(key, casted)
+    return false unless save_single_key(key, casted)
+
     @values[key] = casted
-    save_single_key(key, casted)
     true
+  rescue ArgumentError => e
+    Rails.logger.error("Failed to save .fed config: #{e.message}")
+    false
   end
 
   # Update multiple values at once
@@ -294,11 +349,32 @@ class Config
       key = key.to_s
       next unless SCHEMA.key?(key)
       casted = cast_value(value, SCHEMA[key][:type])
-      @values[key] = casted
+      format_value(key, casted)
       changes[key] = casted
     end
-    save_keys(changes)
+    return false unless save_keys(changes)
+
+    @values.merge!(changes)
     true
+  rescue ArgumentError => e
+    Rails.logger.error("Failed to save .fed config: #{e.message}")
+    false
+  end
+
+  def synchronize(&block)
+    with_write_lock(&block)
+  end
+
+  # Read-modify-write a shared value without losing another client's update.
+  def modify(key)
+    with_write_lock do
+      ensure_config_file
+      parse_config(config_file_path.read)
+      set(key, yield(get(key)))
+    end
+  rescue SystemCallError, ArgumentError => e
+    Rails.logger.warn("Failed to modify .fed config: #{e.message}")
+    false
   end
 
   # Get all UI settings (safe for frontend)
@@ -328,9 +404,7 @@ class Config
   def feature_available?(feature)
     case feature.to_s
     when "s3_upload"
-      get("aws_access_key_id").present? &&
-        get("aws_secret_access_key").present? &&
-        get("aws_s3_bucket").present?
+      UploadStorage.s3_configured?(self)
     when "youtube_search"
       get("youtube_api_key").present?
     when "google_search"
@@ -379,6 +453,7 @@ class Config
     available << "anthropic" if get_ai("anthropic_api_key").present?
     available << "gemini" if get_ai("gemini_api_key").present?
     available << "openai" if get_ai("openai_api_key").present?
+    available << "cheaperinference" if get_ai("cheaperinference_api_key").present?
     available
   end
 
@@ -418,12 +493,17 @@ class Config
 
   # Ensure config file exists and is up to date
   def ensure_config_file
-    if config_file_path.exist?
-      upgrade_config_file
-    else
-      Rails.logger.warn("[Config] .fed not found at #{config_file_path}, creating template...")
-      create_template_config
+    with_write_lock do
+      if config_file_path.exist?
+        upgrade_config_file
+      else
+        Rails.logger.warn("[Config] .fed not found at #{config_file_path}, creating template...")
+        create_template_config
+      end
     end
+  rescue SystemCallError => e
+    # Existing settings remain readable on a read-only notes mount.
+    Rails.logger.warn("Cannot prepare .fed config: #{e.message}")
   end
 
   def config_file_path
@@ -464,7 +544,11 @@ class Config
 
         # Only accept known keys
         if SCHEMA.key?(key)
-          @values[key] = cast_value(value, SCHEMA[key][:type])
+          begin
+            @values[key] = cast_value(value, SCHEMA[key][:type])
+          rescue ArgumentError, JSON::ParserError
+            Rails.logger.warn("Ignoring invalid setting #{key}")
+          end
         end
       end
     end
@@ -474,6 +558,10 @@ class Config
     return nil if value.nil? || value.to_s.strip.empty?
 
     case type
+    when :json
+      value.is_a?(String) ? JSON.parse(value) : JSON.parse(JSON.generate(value))
+    when :custom_theme
+      CustomTheme.parse(value)
     when :integer
       value.to_i
     when :boolean
@@ -493,7 +581,14 @@ class Config
   # Save multiple keys to the config file (surgical update)
   # Only modifies the specified keys, preserves everything else exactly as-is
   def save_keys(changes)
-    return if changes.empty?
+    with_write_lock { save_keys_without_lock(changes) }
+  rescue SystemCallError => e
+    Rails.logger.warn("Failed to save .fed config: #{e.message}")
+    false
+  end
+
+  def save_keys_without_lock(changes)
+    return true if changes.empty?
 
     ensure_config_file
 
@@ -542,15 +637,29 @@ class Config
       end
     end
 
-    config_file_path.write(lines.join("\n") + "\n")
+    write_config_atomically(lines)
+    true
   rescue => e
     Rails.logger.error("Failed to save .fed config: #{e.message}")
     false
   end
 
   def format_value(key, value)
+    if key == "media_storage_provider"
+      raise ArgumentError, "Unknown media storage provider" unless %w[local s3].include?(value)
+      raise ArgumentError, "S3 is not configured" if value == "s3" && !feature_available?(:s3_upload)
+    end
+
     case SCHEMA[key][:type]
+    when :json
+      "#{key} = #{JSON.generate(value)}"
+    when :custom_theme
+      "#{key} = #{JSON.generate(value)}"
     when :string
+      if value.to_s.match?(/["\r\n]/)
+        raise ArgumentError, "String configuration values cannot contain quotes or line breaks"
+      end
+
       if value.to_s.include?(" ") || value.to_s.include?("=")
         "#{key} = \"#{value}\""
       else
@@ -575,7 +684,7 @@ class Config
 
     lines = generate_template_lines
     Rails.logger.warn("[Config] Writing .fed config to: #{target_path}")
-    target_path.write(lines.join("\n") + "\n")
+    write_config_atomically(lines)
     Rails.logger.warn("[Config] Successfully created .fed config")
   rescue Errno::EACCES => e
     Rails.logger.error("[Config] Permission denied creating .fed at #{config_file_path}: #{e.message}")
@@ -616,7 +725,7 @@ class Config
     new_lines << "" if new_lines.last&.strip&.present?
     new_lines.concat(ai_section[:lines])
 
-    config_file_path.write(new_lines.join("\n") + "\n")
+    write_config_atomically(new_lines)
     Rails.logger.info("Upgraded .fed config with AI/LLM section")
   rescue => e
     Rails.logger.warn("Failed to upgrade .fed config: #{e.message}")
@@ -624,6 +733,41 @@ class Config
 
   def generate_template_lines
     TEMPLATE_SECTIONS.flat_map { |section| section[:lines] }
+  end
+
+  def with_write_lock
+    FileUtils.mkdir_p(@base_path)
+    path = @base_path.realpath.join(LOCK_FILE).to_s
+    held = Thread.current[:frankmd_config_locks] ||= {}
+    return yield if held[path]
+
+    flags = File::RDWR | File::CREAT
+    flags |= File::NOFOLLOW if File.const_defined?(:NOFOLLOW)
+    File.open(path, flags, 0o600) do |lock|
+      lock.flock(File::LOCK_EX)
+      held[path] = true
+      begin
+        yield
+      ensure
+        held.delete(path)
+        lock.flock(File::LOCK_UN)
+      end
+    end
+  end
+
+  def write_config_atomically(lines)
+    target = config_file_path
+    temporary = target.dirname.join(".#{target.basename}.#{SecureRandom.hex(6)}.tmp")
+    begin
+      File.open(temporary, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+        file.write(lines.join("\n") + "\n")
+        file.flush
+        file.fsync
+      end
+      File.rename(temporary, target)
+    ensure
+      File.delete(temporary) if temporary.exist?
+    end
   end
 
   def generate_config_lines

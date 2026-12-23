@@ -2,7 +2,8 @@
 // Handles searching for images via Pinterest scraping
 
 import { get } from "@rails/request.js"
-import { escapeHtml } from "lib/text_utils"
+import { escapeHtml, isSafeImageUrl } from "lib/text_utils"
+import { imagePickerSearchResultMessage, imagePickerText } from "lib/image_sources/image_picker_text"
 
 export class PinterestImageSource {
   constructor() {
@@ -15,7 +16,7 @@ export class PinterestImageSource {
 
   async search(query) {
     if (!query) {
-      return { error: "Please enter search keywords" }
+      return { error: imagePickerText("search_keywords_required", {}, "Please enter search keywords") }
     }
 
     try {
@@ -31,24 +32,28 @@ export class PinterestImageSource {
       return {
         images: this.results,
         message: this.results.length === 0
-          ? "No images found"
-          : `Found ${this.results.length} images - click to select`
+          ? imagePickerText("no_images_found", {}, "No images found")
+          : imagePickerSearchResultMessage(this.results.length)
       }
     } catch (error) {
       console.error("Pinterest search error:", error)
       this.results = []
-      return { error: "Search failed. Please try again." }
+      return { error: imagePickerText("search_failed", {}, "Search failed. Please try again.") }
     }
   }
 
   renderGrid(container, onSelectAction) {
     if (!this.results || this.results.length === 0) {
-      container.innerHTML = '<div class="col-span-4 text-center text-[var(--theme-text-muted)] py-8">No images found</div>'
+      const message = escapeHtml(imagePickerText("no_images_found", {}, "No images found"))
+      container.innerHTML = `<div class="col-span-4 text-center text-[var(--theme-text-muted)] py-8">${message}</div>`
       return
     }
 
     container.innerHTML = this.results.map((image, index) => {
-      const dimensions = (image.width && image.height) ? `${image.width}x${image.height}` : ""
+      const width = Number(image.width)
+      const height = Number(image.height)
+      const dimensions = (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) ? `${width}x${height}` : ""
+      const thumbnail = isSafeImageUrl(image.thumbnail || image.url) ? image.thumbnail || image.url : ""
       return `
         <button
           type="button"
@@ -62,11 +67,10 @@ export class PinterestImageSource {
           title="${escapeHtml(image.title || 'Image')}${dimensions ? ` (${dimensions})` : ''}"
         >
           <img
-            src="${escapeHtml(image.thumbnail || image.url)}"
+            src="${escapeHtml(thumbnail)}"
             alt="${escapeHtml(image.title || 'Image')}"
             class="w-full h-full object-cover"
             loading="lazy"
-            onerror="this.parentElement.remove()"
           >
           ${dimensions ? `<div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/70 text-white text-xs px-2 py-1 rounded font-mono">${dimensions}</div>` : ''}
           <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-1">
@@ -75,6 +79,10 @@ export class PinterestImageSource {
         </button>
       `
     }).join("")
+
+    container.querySelectorAll?.("img").forEach(image => {
+      image.addEventListener("error", () => image.parentElement?.remove())
+    })
   }
 
   deselectAll(container) {

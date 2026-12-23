@@ -1,4 +1,31 @@
 he:
+  home:
+    title: "בית"
+    description: "עורך Markdown פשוט באירוח עצמי לכתיבה ולארגון ההערות שלכם."
+    find_file: "חיפוש קובץ"
+    recent: "נפתחו לאחרונה"
+    show_more: "הצג עוד"
+    show_less: "הצג פחות"
+    clear: "ניקוי היסטוריה"
+    clear_confirmation: "לנקות את ההיסטוריה האחרונה בכל המכשירים שמשתמשים בתיקייה הזו?"
+    error: "לא ניתן לעדכן את ההיסטוריה המשותפת. נסו שוב."
+    opened_ago:
+      seconds:
+        one: "לפני שנייה"
+        other: "לפני %{count} שניות"
+      minutes:
+        one: "לפני דקה"
+        other: "לפני %{count} דקות"
+      hours:
+        one: "לפני שעה"
+        other: "לפני %{count} שעות"
+      days:
+        one: "לפני יום"
+        other: "לפני %{count} ימים"
+      just_now: "ממש עכשיו"
+      over_a_week: "לפני יותר משבוע"
+      unknown: "זמן לא ידוע"
+
   # מטא-נתוני האפליקציה
   app:
     name: "FrankMD"
@@ -16,6 +43,8 @@ he:
     search: "חפש"
     insert: "הוסף"
     edit: "ערוך"
+    alert: "התראה"
+    confirm: "אישור פעולה"
     ok: "אישור"
 
   # שפות
@@ -30,13 +59,26 @@ he:
 
   # אזור הכותרת
   header:
+    copy_content: "העתקת תוכן"
+    pin_action: "הצמדת %{action} לסרגל הכלים"
+    unpin_action: "ביטול הצמדת %{action} מסרגל הכלים"
+    rename_document_hint: "לחצו Enter או לחצו מחוץ לשדה כדי לשנות את השם. Escape מבטל."
+    document_actions: "פעולות מסמך"
+    more_actions: "פעולות נוספות"
+    rename_document: "שינוי שם המסמך"
+    workspace_navigation: "ניווט בסביבת העבודה"
+    close_explorer: "סגירת סייר הקבצים"
+    open_explorer: "פתיחת סייר הקבצים"
     toggle_explorer: "הצג/הסתר סייר (Ctrl+E)"
-    toggle_typewriter: "הצג/הסתר מצב מכונת כתיבה (Ctrl+B)"
     toggle_preview: "הצג/הסתר תצוגה מקדימה (Ctrl+Shift+P)"
     change_theme: "שנה ערכת נושא"
     change_language: "שנה שפה"
     about_app: "אודות FrankMD"
     click_to_copy_path: "לחץ להעתקת הנתיב"
+    library: "ספריית מדיה"
+    open_library: "פתח את ספריית המדיה"
+    settings: "הגדרות"
+    open_settings: "פתיחת הגדרות"
 
   # אזור סרגל הצד/סייר
   sidebar:
@@ -52,14 +94,165 @@ he:
     characters: "תווים"
     size: "גודל"
     read_time: "קריאה"
+    line: "שורה"
 
+  # תוויות שימוש בספריית המדיה
+  library:
+    title: "ספריית מדיה"
+    description: "עיין והצג תצוגה מקדימה של תמונות ווידאו השמורים עם הפתקים."
+    categories: "קטגוריות מדיה"
+    images: "תמונות"
+    videos: "וידאו"
+    loading: "טוען מדיה..."
+    empty: "לא נמצאו קבצי מדיה."
+    load_failed: "טעינת ספריית המדיה נכשלה."
+    item_count: "%{count} פריטים"
+    preview_item: "תצוגה מקדימה של %{name}"
+    insert: "הוסף"
+    copy_path: "העתק נתיב יחסי"
+    delete: "מחק"
+    rename: "שנה שם"
+    rename_prompt: "שם חדש לקובץ המדיה"
+    rename_failed: "לא ניתן לשנות את שם קובץ המדיה."
+    renamed: "שם קובץ המדיה שונה. ייתכן שיש לעדכן הפניות בפתקים."
+    copied: "הנתיב היחסי הועתק."
+    copy_failed: "לא ניתן להעתיק את הנתיב היחסי."
+    delete_confirm: "למחוק את %{name}? הפניות קיימות בפתקים יפסיקו לעבוד."
+    delete_failed: "לא ניתן למחוק קובץ מדיה זה."
+    media_not_found: "קובץ מדיה לא נמצא."
+    usage_scan_failed: "לא ניתן לסרוק את הפתקים לשימוש במדיה."
+    usage_checking: "בודק שימוש..."
+    usage_used: "מופיע ב־%{count} פתקים"
+    usage_unknown: "השימוש אינו ידוע"
+    usage_dialog_title: "פתקים קשורים"
+    usage_dialog_empty: "לא נמצאו פתקים תואמים."
+    usage_open_note: "פתיחת הפתק %{path}"
+    deleted: "קובץ המדיה נמחק."
+    no_open_note: "פתח פתק Markdown לפני הוספת מדיה."
+    markdown_note_required: "ניתן להוסיף מדיה רק לפתק Markdown פתוח."
+    insertion_failed: "לא ניתן להוסיף את המדיה לפתק."
+
+  # סביבת ההגדרות
+  settings:
+    custom_theme:
+      title: "ערכת נושא מותאמת"
+      description: "התחילו מערכת נושא וצפו בשינויים."
+      default_name: "ערכת הנושא שלי"
+      customize: "התאמה אישית"
+      name: "שם ערכת הנושא"
+      base: "ערכת נושא בסיסית"
+      advanced: "צבעים מתקדמים"
+      reset: "איפוס צבעים"
+      invalid_color: "השתמשו בצבע הקסדצימלי בן שש ספרות, למשל #336699."
+      save_failed: "לא ניתן לשמור את ערכת הנושא. השינויים נשמרו בטופס."
+      contrast_warning: "ניגודיות נמוכה (%{ratio}:1). התאימו את צבעי הטקסט, הרקע או ההדגשה."
+      font_hint: "גופנים וגדלים זמינים בהגדרות העורך."
+      preview: "תצוגה מקדימה"
+      sample_title: "הערה בדרך שלכם"
+      sample_text: "המילים שלכם, בצבעים שלכם."
+      sample_link: "קישור לדוגמה"
+      color_picker: "בחירת %{name}"
+      colors:
+        bg_primary: "רקע"
+        bg_secondary: "רקע חלוניות"
+        bg_tertiary: "רקע מוגבה"
+        bg_hover: "רקע בריחוף"
+        text_primary: "טקסט"
+        text_secondary: "טקסט משני"
+        text_muted: "טקסט מעומעם"
+        text_faint: "טקסט חלש"
+        border: "מסגרת"
+        accent: "הדגשה"
+        accent_hover: "הדגשה בריחוף"
+        accent_text: "טקסט מודגש"
+        selection: "רקע בחירה"
+        selection_text: "טקסט נבחר"
+        scrollbar: "פס גלילה"
+        scrollbar_hover: "פס גלילה בריחוף"
+        success: "הצלחה"
+        warning: "אזהרה"
+        error: "שגיאה"
+        code_bg: "רקע קוד"
+        heading_1: "כותרת 1"
+        heading_2: "כותרת 2"
+        heading_3: "כותרת 3"
+        folder_icon: "סמל תיקייה"
+        file_icon: "סמל קובץ"
+        config_icon: "סמל הגדרות"
+        syntax_keyword: "מילות מפתח בקוד"
+        syntax_function: "פונקציות בקוד"
+        syntax_type: "טיפוסים בקוד"
+        syntax_string: "מחרוזות בקוד"
+        syntax_number: "מספרים בקוד"
+        syntax_constant: "קבועים בקוד"
+        syntax_identifier: "מזהים בקוד"
+        syntax_property: "מאפיינים בקוד"
+        syntax_operator: "אופרטורים בקוד"
+        syntax_comment: "הערות בקוד"
+        syntax_punctuation: "פיסוק בקוד"
+        syntax_invalid: "קוד לא תקין"
+    about: "אודות"
+    title: "הגדרות"
+    categories: "קטגוריות הגדרות"
+    general: "כללי"
+    editor: "עורך"
+    writing: "כתיבה"
+    preview: "תצוגה מקדימה"
+    theme: "ערכת נושא"
+    theme_description: "לוח הצבעים של האפליקציה"
+    language: "שפה"
+    language_description: "שפת הממשק (טוען מחדש את האפליקציה)"
+    font: "גופן"
+    font_size: "גודל גופן"
+    font_preview: "תצוגה מקדימה"
+    font_preview_line: "השועל החום המהיר"
+    editor_width: "רוחב העורך"
+    editor_width_description: "רוחב מקסימלי של עמודת הטקסט"
+    view_mode: "תצוגת מסמך"
+    view_mode_description: "כיצד העורך והתצוגה המקדימה חולקים את סביבת העבודה"
+    view_mode_split: "תצוגה מפוצלת"
+    view_mode_single: "תצוגה בודדת"
+    line_numbers: "מספרי שורות"
+    line_numbers_off: "כבוי"
+    line_numbers_absolute: "מוחלט"
+    line_numbers_relative: "יחסי"
+    stats: "סטטיסטיקה"
+    stats_description: "הצגת נתוני המסמך בסייר הקבצים"
+    indent: "הזחה"
+    indent_description: "רווחים לכל רמת הזחה"
+    indent_spaces: "%{count} רווחים"
+    typewriter: "מצב מכונת כתיבה"
+    typewriter_description: "ממרכז את הסמן לכתיבה ממוקדת"
+    cursor_recenter_on_click: "מרכז את הסמן לאחר לחיצה"
+    cursor_recenter_on_click_description: "מרכז מחדש את הסמן לאחר לחיצה, עם מצב מכונת כתיבה מופעל או כבוי"
+    vim: "מצב Vim"
+    vim_description: "קיצורי מקלדת Vim בעורך"
+    scroll_sync: "סנכרון גלילה"
+    scroll_sync_description: "גולל את התצוגה המקדימה יחד עם העורך"
+    preview_zoom: "זום תצוגה מקדימה"
+    preview_zoom_description: "רמת זום של התצוגה המקדימה"
+    save_failed: "שמירת ההגדרה נכשלה"
   # אזור העורך
   editor:
     select_note: "בחר או צור הערה"
-    select_note_description: "בחר הערה לעריכה"
     select_note_hint: "או לחץ Ctrl+N ליצירת הערה חדשה"
     start_writing: "התחל לכתוב..."
     cursor_in_table: "סמן בטבלה - לחץ לעריכה"
+    slash_commands:
+      heading_1: "כותרת 1"
+      heading_2: "כותרת 2"
+      heading_3: "כותרת 3"
+      bulleted_list: "רשימת תבליטים"
+      numbered_list: "רשימה ממוספרת"
+      to_do_list: "רשימת משימות"
+      quote: "ציטוט"
+      code_block: "בלוק קוד"
+      equation: "משוואה"
+      divider: "מפריד"
+      table: "טבלה"
+      image: "תמונה"
+      video: "וידאו"
+      emoji: "אימוג'י"
     # סרגל כלים העורך
     toolbar:
       help: "עזרה"
@@ -72,18 +265,26 @@ he:
       video_title: "הוסף סרטון"
       code: "קוד"
       code_title: "הוסף/ערוך בלוק קוד"
-      font: "גופן"
-      font_title: "הגדרות עורך"
       ai: "AI"
       ai_title: "בדיקת דקדוק עם AI"
       emoji: "אימוג'י"
       emoji_title: "הוסף אימוג'י (Ctrl+Shift+E)"
+      find: "חיפוש"
+      find_title: "חיפוש והחלפה (Ctrl+F)"
+      format_title: "עיצוב (Ctrl+M)"
+      undo_title: "ביטול (Ctrl+Z)"
     # שכבת עיבוד AI
     processing_with: "מעבד עם"
     press_esc_to_cancel: "לחץ ESC לביטול"
 
   # לוח תצוגה מקדימה
   preview:
+    image_viewer:
+      title: "תצוגה מקדימה של תמונה"
+      open: "הגדלת %{name}"
+      image: "תמונה"
+      loading: "טעינת תמונה…"
+      error: "לא ניתן לטעון את התמונה."
     title: "תצוגה מקדימה"
     zoom_in: "הגדל"
     zoom_out: "הקטן"
@@ -91,6 +292,8 @@ he:
   # תפריט הקשר
   context_menu:
     new_note: "הערה חדשה"
+    select_all: "בחר הכול"
+    explorer_menu: "תפריט סייר הקבצים"
     new_folder: "תיקייה חדשה"
     rename: "שנה שם"
     delete: "מחק"
@@ -101,6 +304,7 @@ he:
     saved: "נשמר"
     unsaved: "שינויים לא שמורים"
     error_saving: "שגיאה בשמירה"
+    draft_storage_error: "לא ניתן לשמור טיוטה מקומית. השאר את הדף פתוח ונסה שוב לפני היציאה."
     error_loading: "שגיאה בטעינת הערה"
     searching: "מחפש..."
     no_matches: "לא נמצאו תוצאות"
@@ -121,31 +325,42 @@ he:
     save_anyway: "שמור בכל זאת"
     offline_backup_saved: "גיבוי מקומי נשמר"
 
+  # מצב חיבור
+  connection:
+    offline_message: "החיבור נותק. העריכה מושבתת עד לחידוש החיבור."
+    disconnected: "מנותק"
+    retry: "נסה שוב"
+
   # כותרות ותוכן דיאלוגים
   dialogs:
+    confirm:
+      delete_file: 'למחוק את "%{name}"? אי אפשר לבטל פעולה זו.'
+      delete_folder: 'למחוק את "%{name}" ואת כל התוכן שבה? אי אפשר לבטל פעולה זו.'
+      delete_multiple: 'למחוק את %{count} הפריטים שנבחרו? אי אפשר לבטל פעולה זו.'
+
     # דיאלוג שינוי שם
     rename:
       title: "שנה שם"
       placeholder: "שם חדש"
 
-    # דיאלוג פריט חדש
+    # דיאלוג פריט חדש (תיקיות)
     new_item:
-      new_note: "הערה חדשה"
       new_folder: "תיקייה חדשה"
-      placeholder: "שם"
-      note_placeholder: "שם ההערה"
       folder_placeholder: "שם התיקייה"
       creating_in: "ב־"
       root_location: "תיקיית השורש"
 
-    # דיאלוג סוג הערה
-    note_type:
+    # דיאלוג הערה חדשה (שלב אחד: שם, כרטיסי סוג, תצוגה מקדימה של הנתיב)
+    new_note:
       title: "הערה חדשה"
-      empty_document: "מסמך ריק"
-      empty_description: "קובץ מרקדאון פשוט"
-      hugo_post: "פוסט בלוג Hugo"
-      hugo_description: "YYYY/MM/DD/slug/index.md"
-      new_hugo_post: "פוסט בלוג Hugo חדש"
+      name_placeholder: "שם ההערה"
+      name_slot: "שם-הערה"
+      root: "שורש"
+      empty_title: "מסמך ריק"
+      empty_subtitle: "מרקדאון פשוט"
+      hugo_title: "פוסט בלוג Hugo"
+      hugo_subtitle: "חבילת עמוד Hugo"
+      invalid_name: "השם לא יכול להכיל קווים נטויים"
 
     # דיאלוג עורך טבלה
     table_editor:
@@ -180,7 +395,7 @@ he:
     # דיאלוג סרטון
     video:
       title: "הוסף סרטון"
-      tab_drop: "גרירה"
+      tab_drop: "העלאה"
       drop_hint: "גררו ושחררו קובץ וידאו כאן"
       drop_rejected: "%{name}: %{ext} אינו סוג וידאו מקובל. מקובלים: %{list}"
       uploading: "מעלה..."
@@ -188,8 +403,8 @@ he:
       tab_search: "חיפוש YouTube"
       url_label: "URL או נתיב סרטון"
       url_placeholder: "URL של YouTube או נתיב לקובץ סרטון..."
-      url_hint_youtube: "YouTube: https://youtube.com/watch?v=... או https://youtu.be/..."
-      url_hint_file: "קובץ סרטון: /path/to/video.mp4, .webm, .mkv, .mov, .avi"
+      url_hint_youtube: "https://youtube.com/watch?v=... או https://youtu.be/..."
+      url_hint_file: "/path/to/video.mp4, .webm, .mkv, .mov, .avi"
       preview_hint: "הזן URL לתצוגה מקדימה"
       unknown_format: "פורמט לא ידוע. הזן URL של YouTube או נתיב לקובץ סרטון."
       insert_video: "הוסף סרטון"
@@ -209,11 +424,12 @@ he:
     # דיאלוג בוחר תמונות
     image_picker:
       title: "הוסף תמונה"
-      tab_drop: "גרירה"
+      tab_drop: "העלאה"
       drop_hint: "גררו ושחררו תמונה כאן"
       drop_rejected: "%{name}: %{ext} אינו סוג תמונה מקובל. מקובלים: %{list}"
       processing_image_paste: "מעבד תמונה..."
-      tab_local: "מקומי"
+      processing_image: "מעבד תמונה..."
+      tab_local: "ספרייה"
       tab_folder: "תיקייה"
       tab_web: "חיפוש באינטרנט"
       tab_google: "Google"
@@ -232,6 +448,15 @@ he:
       local_setup_step_1: "ערוך .fed בתיקיית ההערות שלך"
       local_setup_step_2: "הוסף: images_path = /path/to/images"
       search_images_placeholder: "חפש תמונות לפי שם קובץ..."
+      # עימוד
+      per_page: "לעמוד"
+      prev_page: "הקודם"
+      next_page: "הבא"
+      page_status: "מציג %{from}–%{to} מתוך %{total}"
+      delete_image: "מחק תמונה"
+      delete_confirm: "למחוק את \"%{name}\"? לא ניתן לבטל פעולה זו."
+      delete_failed: "לא ניתן היה למחוק את התמונה."
+      insert_failed: "לא ניתן להוסיף את התמונה: %{error}"
       # תמונות מתיקייה
       filesystem_api_required: "נדרש API לגישה למערכת קבצים"
       filesystem_api_description: "תכונה זו דורשת את ה-File System Access API, שעשוי להיות מושבת בדפדפן שלך."
@@ -250,6 +475,27 @@ he:
       # חיפוש באינטרנט
       search_web_placeholder: "חפש תמונות באינטרנט..."
       search_status: "הזן מילות מפתח ולחץ חפש או Enter"
+      search_keywords_required: "הזן מילות מפתח לחיפוש"
+      search_failed: "החיפוש נכשל. נסה שוב."
+      search_result_one: "נמצאה תמונה אחת - לחץ כדי לבחור"
+      search_result_many: "נמצאו %{count} תמונות - לחץ כדי לבחור"
+      no_images_found: "לא נמצאו תמונות"
+      no_images_in_folder: "לא נמצאו תמונות בתיקייה"
+      folder_showing_recent: "מוצגות %{shown} התמונות העדכניות ביותר מתוך %{total}"
+      folder_images_found_one: "נמצאה תמונה אחת"
+      folder_images_found_many: "נמצאו %{count} תמונות"
+      folder_api_not_supported: "File System Access API אינו נתמך"
+      folder_access_failed: "שגיאה בגישה לתיקייה"
+      folder_read_failed: "שגיאה בקריאת התיקייה"
+      image_load_failed: "שגיאה בטעינת התמונות"
+      image_delete_failed: "לא ניתן למחוק את התמונה"
+      image_upload_failed: "העלאת התמונה נכשלה"
+      ai_prompt_required: "תאר את התמונה שברצונך ליצור"
+      ai_not_configured: "יצירת תמונות AI אינה מוגדרת. הוסף את מפתח ה-API של Gemini לקובץ .fed"
+      ai_generation_failed: "יצירת התמונה נכשלה. נסה שוב."
+      ai_no_generated_data: "אין נתונים זמינים של תמונה שנוצרה"
+      ai_save_failed: "שמירת התמונה נכשלה"
+      no_file_extension: "ללא סיומת"
       # תמונות Google
       google_api_required: "נדרשת הגדרת API של Google"
       google_api_description: "לחיפוש ב-Google Images, עליך להגדיר מפתח API של Google ו-Custom Search Engine ID."
@@ -301,6 +547,24 @@ he:
       toggle_hint: "לחץ F1 להחלפה"
       tab_markdown: "מרקדאון"
       tab_shortcuts: "קיצורי מקלדת"
+      tab_vim: "מצב Vim"
+      vim:
+        intro: "כאשר מצב Vim פעיל, העורך משתמש בעריכה מודאלית. הפעל אותו מכפתור הכותרת או מהגדרות העורך. תנועות ועריכה סטנדרטיות של Vim פועלות; הפקודות להלן ספציפיות ל-FrankMD."
+        modes_title: "מצבים"
+        mode_normal: "רגיל — ניווט והפעלת פקודות (Esc לחזרה לכאן)"
+        mode_insert: "הוספה — הקלדת טקסט (i, a, o, …)"
+        mode_visual: "ויזואלי — בחירת טקסט (v, V)"
+        commands_title: "פקודות Ex (הקלד : תחילה)"
+        col_command: "פקודה"
+        col_action: "פעולה"
+        cmd_write: "שמור את ההערה"
+        cmd_quit: "סגור תפריטים / דיאלוגים"
+        cmd_wq: "שמור ולאחר מכן סגור תפריטים"
+        cmd_edit: "פתח את מוצא הקבצים"
+        cmd_explore: "הצג/הסתר את סרגל הצד"
+        cmd_next: "פתח את ההערה הבאה"
+        cmd_prev: "פתח את ההערה הקודמת"
+        cmd_help: "פתח עזרה זו"
       headings: "כותרות"
       emphasis: "הדגשה"
       lists: "רשימות"
@@ -314,12 +578,18 @@ he:
         file_operations: "פעולות קובץ"
         save: "שמור קובץ"
         new_note: "הערה חדשה"
+        delete_selected_item: "מחיקת הפריט שנבחר בסייר"
+        rename_selected_item: "שינוי שם הפריט שנבחר בסייר"
         file_finder: "חפש קובץ"
         search_files: "חפש בקבצים"
+        find: "חיפוש בקובץ"
+        replace: "חיפוש והחלפה"
+        go_to_line: "מעבר לשורה"
         editor: "עורך"
         toggle_sidebar: "הצג/הסתר סרגל צד"
         toggle_preview: "הצג/הסתר תצוגה מקדימה"
         typewriter_mode: "מצב מכונת כתיבה"
+        toggle_task: "החלפת מצב משימה / הוספת משימה"
         toggle_line_numbers: "הצג/הסתר מספרי שורות"
         increase_width: "הגדל רוחב עורך"
         decrease_width: "הקטן רוחב עורך"
@@ -327,6 +597,7 @@ he:
         unindent: "הסר הזחה"
         insert: "הוסף"
         emoji_picker: "בוחר אימוג'י"
+        slash_commands: "הקלד / בפסקה כדי להוסיף בלוק, משוואה, טבלה, תמונה, סרטון או אימוג'י."
         format_menu: "תפריט עיצוב טקסט"
         context_menu: "תפריט הקשר (עם בחירה)"
         text_format: "תפריט עיצוב טקסט"
@@ -344,13 +615,6 @@ he:
         switch_tabs: "החלף לשוניות (כאשר לשונית בפוקוס)"
         navigate_items: "נווט פריטים"
         select_confirm: "בחר/אשר"
-
-    # דיאלוג התאמה אישית (הגדרות עורך)
-    customize:
-      title: "הגדרות עורך"
-      font_family: "משפחת גופנים"
-      font_size: "גודל גופן"
-      preview: "תצוגה מקדימה"
 
     # דיאלוג אודות
     about:
@@ -374,18 +638,79 @@ he:
       gemini_description: "השתמש במודלי Gemini:"
       openai_title: "OpenAI"
       openai_description: "השתמש במודלי GPT:"
+      cheaperinference_title: "Cheaper Inference"
+      cheaperinference_description: "שער תואם OpenAI:"
       provider_selection: "בחירת ספק"
       provider_override: "עקוף זיהוי אוטומטי:"
+      get_key_from: "קבל מפתח מ־"
       original: "מקורי"
       deletions_hint: "(מחיקות באדום)"
       corrected: "מתוקן"
       additions_hint: "(הוספות בירוק)"
       accept_changes: "קבל שינויים"
 
+    jump_to_line:
+      title: "מעבר לשורה"
+      placeholder: "לדוגמה: 10, +5, -5, -1"
+      hint: "מספר שורה, או ‎+N/-N‎ למעבר יחסי; ‎-1‎ לסוף"
+      go: "עבור"
+
+    find_replace:
+      tab_find: "חיפוש"
+      tab_replace: "החלפה"
+      find_placeholder: "חיפוש..."
+      replace_placeholder: "החלפה ב..."
+      previous: "הקודם"
+      next: "הבא"
+      replace: "החלף"
+      replace_all: "הכל"
+      replace_one_title: "החלפת התוצאה הנוכחית"
+      replace_all_title: "החלפת כל התוצאות"
+      skip: "דלג"
+      case_sensitive: "התאמה לאותיות גדולות וקטנות (Aa)"
+      use_regex: "שימוש בביטוי רגולרי (.*)"
+      no_results: "לא נמצאו תוצאות"
+      match_count: "%{current} מתוך %{total}"
+      replaced_count: "הוחלפו %{count}"
+      open_dialog: "פתיחת חלון חיפוש"
+
     # דיאלוג מוצא קבצים
     file_finder:
       placeholder: "הקלד לחיפוש קבצים..."
       esc_to_close: "esc לסגירה"
+      preview_error: "לא ניתן לטעון תצוגה מקדימה"
+
+    # דיאלוג מציג היומן
+    log_viewer:
+      title_logs: "יומן Rails"
+      title_config: "הגדרות"
+      refresh: "רענן"
+      close: "סגור (Esc)"
+      logs: "יומנים"
+      config: "הגדרות"
+      loading: "טוען..."
+      empty_logs: "(היומן ריק)"
+      line_count_one: "%{count} שורה"
+      line_count: "%{count} שורות"
+      error_loading_logs: "שגיאה בטעינת היומנים: %{error}"
+      no_config_file: "(אין קובץ .fed)"
+      key_count: "%{count} מפתחות"
+      key_count_one: "%{count} מפתח"
+      error_loading_config: "שגיאה בטעינת ההגדרות: %{error}"
+      config_file_label: "קובץ הגדרות"
+      file_exists_label: "הקובץ קיים"
+      ai_configured_label: "AI מוגדר ב־.fed"
+      "yes": "כן"
+      "no": "לא"
+      ai_configured_yes: "כן (משתני AI של ENV מתעלמים)"
+      ai_configured_no: "לא (נעשה שימוש במשתני ENV)"
+      key: "מפתח"
+      value: "ערך"
+      source: "מקור"
+      env_var: "משתנה ENV"
+      source_default: "ברירת מחדל"
+      null_value: "ריק"
+      empty_config: "אין ערכי הגדרות"
 
     # דיאלוג חיפוש תוכן
     content_search:
@@ -416,6 +741,7 @@ he:
       search_placeholder: "חפש אימוג'ים..."
       tab_emoji: "אימוג'י"
       tab_emoticons: "אמוטיקונים"
+      tab_icons: "סמלים"
 
     # Recovery diff dialog
     recovery:
@@ -429,12 +755,20 @@ he:
 
   # הודעות שגיאה
   errors:
+    failed_to_copy_content: "לא ניתן להעתיק את תוכן המסמך."
+    title_required: "נדרשת כותרת"
     note_not_found: "ההערה לא נמצאה"
+    note_changed_since_loaded: "הפתק השתנה מאז שנטען. יש לטעון אותו מחדש לפני המחיקה."
+    note_save_conflict: "הפתק השתנה מאז שנטען. יש לטעון אותו מחדש ולהחיל את השינויים שוב."
     note_already_exists: "ההערה כבר קיימת"
     note_is_empty: "ההערה ריקה"
     folder_not_found: "התיקייה לא נמצאה"
     folder_already_exists: "התיקייה כבר קיימת"
     file_not_found: "קובץ זה כבר לא קיים או נמחק."
+    permission_denied: "הגישה נדחתה. ייתכן שאין לך הרשאה לקובץ או לתיקייה האלה."
+    file_no_longer_exists: "הקובץ הזה כבר לא קיים. ייתכן שהוא הועבר או נמחק."
+    folder_no_longer_exists: "התיקייה הזו כבר לא קיימת. ייתכן שהיא הועברה או נמחקה."
+    parent_folder_not_found: "תיקיית האב לא נמצאה. ייתכן שהיא הועברה או נמחקה."
     no_file_open: "אין קובץ פתוח"
     no_text_to_check: "אין טקסט לבדיקה"
     no_file_provided: "לא סופק נתיב לקובץ"
@@ -462,6 +796,8 @@ he:
   # הודעות אישור
   confirm:
     delete_note: "האם אתה בטוח שברצונך למחוק הערה זו?"
+    undo_created_note_title: "לבטל את יצירת ההערה?"
+    undo_created_note: "ביטול היצירה ימחק את \"%{name}\". אפשר לשחזר את הפעולה במהלך ההפעלה הזו."
     delete_folder: "האם אתה בטוח שברצונך למחוק תיקייה זו וכל תוכנה?"
 
   # הודעות הצלחה
@@ -474,3 +810,18 @@ he:
     folder_deleted: "התיקייה נמחקה"
     folder_renamed: "שם התיקייה שונה"
     settings_saved: "ההגדרות נשמרו"
+
+  media_storage:
+    recovery_title: "אחסון ההעלאות השתנה"
+    recovered: "S3 אינו זמין עוד. ספק ההעלאות שלך הוחלף למקומי."
+    retry_local: "S3 אינו זמין עוד. ספק ההעלאות הוא כעת מקומי. יש לנסות להעלות שוב."
+    not_configured: "ספק זה אינו מוגדר."
+    label: "אחסון למדיה חדשה"
+    local: "מקומי"
+    s3: "S3"
+    save_failed: "לא ניתן לשמור את ספק האחסון. הבחירה הקודמת עדיין פעילה."
+    load_failed: "לא ניתן לטעון את ספק האחסון."
+    save_copy: "שמירת עותק באחסון הפעיל"
+    collection: "אוסף"
+    managed_images: "תמונות ההערות"
+    server_images: "תיקיית תמונות בשרת"

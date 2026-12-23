@@ -38,17 +38,24 @@ export default class extends Controller {
   }
 
   async search() {
-    if (this.hasStatusTarget) this.statusTarget.textContent = window.t("status.searching")
+    if (this.hasStatusTarget) {
+      this.statusTarget.textContent = window.t("status.searching")
+      this.statusTarget.classList.remove("text-red-500")
+    }
     if (this.hasSearchBtnTarget) this.searchBtnTarget.disabled = true
 
     const result = await this.source.search(this.searchTarget.value.trim())
 
     if (result.error) {
       if (this.hasStatusTarget) {
-        this.statusTarget.innerHTML = `<span class="text-red-500">${result.error}</span>`
+        this.statusTarget.textContent = result.error
+        this.statusTarget.classList.add("text-red-500")
       }
     } else {
-      if (this.hasStatusTarget) this.statusTarget.textContent = result.message
+      if (this.hasStatusTarget) {
+        this.statusTarget.textContent = result.message
+        this.statusTarget.classList.remove("text-red-500")
+      }
       if (this.hasGridTarget) {
         this.source.renderGrid(this.gridTarget, "click->web-images#select")
       }
@@ -71,7 +78,7 @@ export default class extends Controller {
     item.classList.add("ring-2", "ring-blue-500")
 
     // Show S3 options if enabled
-    if (this.s3EnabledValue && this.s3Option) {
+    if (this.s3Option) {
       this.s3Option.show()
     }
 
@@ -90,11 +97,11 @@ export default class extends Controller {
     if (!this.selectedImage) return null
 
     const s3 = this.s3Option
-    const reuploadToS3 = this.s3EnabledValue && s3?.isChecked
+    const reuploadToS3 = s3?.isChecked
     const resizeRatio = s3?.resizeRatio || ""
 
     if (reuploadToS3) {
-      const data = await this.source.uploadToS3(this.selectedImage.url, resizeRatio, s3?.keyValue || "")
+      const data = await this.source.saveCopy(this.selectedImage.url, resizeRatio, s3?.keyValue || "")
       return data.url
     }
 
@@ -106,7 +113,10 @@ export default class extends Controller {
     this.selectedImage = null
     if (this.hasSearchTarget) this.searchTarget.value = ""
     if (this.hasGridTarget) this.gridTarget.innerHTML = ""
-    if (this.hasStatusTarget) this.statusTarget.textContent = window.t("status.enter_keywords_search")
+    if (this.hasStatusTarget) {
+      this.statusTarget.textContent = window.t("status.enter_keywords_search")
+      this.statusTarget.classList.remove("text-red-500")
+    }
     this.s3Option?.hide()
   }
 }

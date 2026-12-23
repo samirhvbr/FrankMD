@@ -5,6 +5,56 @@ import { describe, it, expect } from "vitest"
 import { sanitizeHtml } from "../../../app/javascript/lib/html_sanitizer.js"
 
 describe("sanitizeHtml", () => {
+  describe("GFM task list checkboxes (#202, interactive as of #203)", () => {
+    const TASK_LIST = '<ul>\n<li><input disabled="" type="checkbox"> open task</li>\n<li><input checked="" disabled="" type="checkbox"> done task</li>\n</ul>\n'
+
+    it("keeps task checkboxes inside list items, rendered enabled for interaction", () => {
+      const out = sanitizeHtml(TASK_LIST)
+      expect(out).toContain("<li>")
+      expect(out).toMatch(/<input[^>]*type="checkbox"/)
+      // #203: the disabled attribute itself is stripped — disabled controls
+      // swallow click events, and the preview's delegated handler owns the toggle
+      expect(out).not.toMatch(/<input[^>]*disabled/)
+    })
+
+    it("preserves the checked state of completed tasks", () => {
+      const out = sanitizeHtml(TASK_LIST)
+      expect(out).toMatch(/<input[^>]*checked/)
+    })
+
+    it("keeps a non-disabled checkbox with whitelisted attributes only", () => {
+      const out = sanitizeHtml('<input checked="" type="checkbox" name="evil" value="1" class="x" onclick="alert(1)">')
+      expect(out).toMatch(/<input[^>]*type="checkbox"/)
+      expect(out).toMatch(/<input[^>]*checked/)
+      expect(out).not.toContain("name=")
+      expect(out).not.toContain("value=")
+      expect(out).not.toContain("class=")
+      expect(out).not.toContain("onclick")
+      expect(out).not.toContain("disabled")
+    })
+
+    it("removes inputs that are not checkboxes", () => {
+      expect(sanitizeHtml('<input type="text" value="x">')).not.toContain("<input")
+      expect(sanitizeHtml('<input type="submit">')).not.toContain("<input")
+      expect(sanitizeHtml("<input>")).not.toContain("<input")
+    })
+
+    it("strips smuggled attributes from a kept checkbox", () => {
+      const out = sanitizeHtml('<input checked="" disabled="" type="checkbox" name="evil" value="1" class="x">')
+      expect(out).toMatch(/<input[^>]*type="checkbox"/)
+      expect(out).not.toContain("name=")
+      expect(out).not.toContain("value=")
+      expect(out).not.toContain("class=")
+    })
+
+    it("still forbids every other form control", () => {
+      expect(sanitizeHtml("<form><button>go</button></form>")).not.toContain("<form")
+      expect(sanitizeHtml("<button>go</button>")).not.toContain("<button")
+      expect(sanitizeHtml("<textarea>x</textarea>")).not.toContain("<textarea")
+      expect(sanitizeHtml("<select><option>1</option></select>")).not.toContain("<select")
+    })
+  })
+
   describe("strips script execution vectors", () => {
     it("removes script tags", () => {
       const out = sanitizeHtml("<p>hi</p><script>alert(1)</script>")
@@ -16,6 +66,11 @@ describe("sanitizeHtml", () => {
       expect(sanitizeHtml('<img src="x" onerror="alert(1)">')).not.toContain("onerror")
       expect(sanitizeHtml('<div onclick="alert(1)">x</div>')).not.toContain("onclick")
       expect(sanitizeHtml('<svg onload="alert(1)"></svg>')).not.toContain("onload")
+    })
+
+    it("removes inline styles and style elements", () => {
+      expect(sanitizeHtml('<p style="position:fixed">x</p>')).not.toContain("style=")
+      expect(sanitizeHtml("<style>body { display: none }</style><p>x</p>")).not.toContain("<style")
     })
 
     it("removes javascript: URLs", () => {
@@ -85,6 +140,24 @@ describe("sanitizeHtml", () => {
     it("allows youtube-nocookie and vimeo players", () => {
       expect(sanitizeHtml('<iframe src="https://www.youtube-nocookie.com/embed/a"></iframe>')).toContain("youtube-nocookie")
       expect(sanitizeHtml('<iframe src="https://player.vimeo.com/video/1"></iframe>')).toContain("player.vimeo.com")
+    })
+
+    it("defeats host-confusion tricks on the iframe allowlist", () => {
+      // userinfo: the real host is evil.com
+      expect(sanitizeHtml('<iframe src="https://www.youtube.com@evil.com/embed/a"></iframe>')).not.toContain("evil.com")
+      // subdomain: youtube.com is only a label of evil.com
+      expect(sanitizeHtml('<iframe src="https://www.youtube.com.evil.com/embed/a"></iframe>')).not.toContain("evil.com")
+      // protocol-relative to an untrusted host
+      expect(sanitizeHtml('<iframe src="//evil.com/embed/a"></iframe>')).not.toContain("evil.com")
+    })
+  })
+
+  describe("strips interactive form controls (phishing/UI-redress)", () => {
+    it("removes form and input tags but keeps their text content", () => {
+      const out = sanitizeHtml('<form action="https://evil.com"><input name="p"><button>Go</button></form>')
+      expect(out).not.toContain("<form")
+      expect(out).not.toContain("<input")
+      expect(out).not.toContain("<button")
     })
   })
 

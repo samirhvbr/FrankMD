@@ -80,13 +80,14 @@ fed() {
     local env_vars=(
       AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_S3_BUCKET AWS_REGION
       YOUTUBE_API_KEY
-      GOOGLE_API_KEY GOOGLE_CSE_ID
+      GOOGLE_API_KEY GOOGLE_CSE_ID GOOGLE_CSE_ENDPOINT
       AI_PROVIDER AI_MODEL
       OLLAMA_API_BASE OLLAMA_MODEL
       OPENROUTER_API_KEY OPENROUTER_MODEL
       ANTHROPIC_API_KEY ANTHROPIC_MODEL
       GEMINI_API_KEY GEMINI_MODEL
       OPENAI_API_KEY OPENAI_MODEL
+      CHEAPERINFERENCE_API_KEY CHEAPERINFERENCE_MODEL
       IMAGE_GENERATION_MODEL
       FRANKMD_LOCALE
     )
@@ -121,11 +122,21 @@ fed() {
       echo "[fed] Warning: no images directory found (set IMAGES_PATH or create ~/Pictures)"
     fi
 
+    # Omarchy keeps the generated active theme under XDG state. Mount it at
+    # the rails user's home so FrankMD can follow theme changes without write
+    # access to the host state directory.
+    local omarchy_mount=()
+    local omarchy_state="$HOME/.local/state/omarchy/current"
+    if [[ -d "$omarchy_state" ]]; then
+      omarchy_mount=(--mount "type=bind,source=$omarchy_state,target=/home/rails/.local/state/omarchy/current,readonly")
+    fi
+
     docker run -d --name frankmd --rm \
       -p 7591:80 \
       --user "$(id -u):$(id -g)" \
       -v "$notes:/rails/notes" \
       "${images_mount[@]}" \
+      "${omarchy_mount[@]}" \
       "${env_flags[@]}" \
       ${FRANKMD_ENV:+--env-file "$FRANKMD_ENV"} \
       akitaonrails/frankmd:latest >/dev/null

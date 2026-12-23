@@ -33,35 +33,40 @@ describe("LocalImageSource", () => {
   })
 
   describe("load", () => {
-    it("fetches all images when no search", async () => {
-      const mockImages = [
-        { path: "photo1.jpg", name: "Photo 1" },
-        { path: "photo2.jpg", name: "Photo 2" }
-      ]
+    it("fetches all images when no search, defaulting to limit 10 offset 0", async () => {
+      const mockData = {
+        images: [
+          { path: "photo1.jpg", name: "Photo 1" },
+          { path: "photo2.jpg", name: "Photo 2" }
+        ],
+        total: 2,
+        limit: 10,
+        offset: 0
+      }
 
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve(mockImages)
+        json: () => Promise.resolve(mockData)
       })
 
       const result = await source.load()
 
-      expect(global.fetch).toHaveBeenCalledWith("/images", expect.objectContaining({
+      expect(global.fetch).toHaveBeenCalledWith("/images?limit=10&offset=0", expect.objectContaining({
         method: "GET",
         headers: expect.objectContaining({ "Accept": "application/json" })
       }))
-      expect(result).toEqual(mockImages)
+      expect(result).toEqual(mockData)
     })
 
     it("fetches images with search query", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve([])
+        json: () => Promise.resolve({ images: [], total: 0, limit: 10, offset: 0 })
       })
 
       await source.load("sunset")
 
-      expect(global.fetch).toHaveBeenCalledWith("/images?search=sunset", expect.objectContaining({
+      expect(global.fetch).toHaveBeenCalledWith("/images?search=sunset&limit=10&offset=0", expect.objectContaining({
         method: "GET",
         headers: expect.objectContaining({ "Accept": "application/json" })
       }))
@@ -70,12 +75,26 @@ describe("LocalImageSource", () => {
     it("encodes search query", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve([])
+        json: () => Promise.resolve({ images: [], total: 0, limit: 10, offset: 0 })
       })
 
       await source.load("cats & dogs")
 
-      expect(global.fetch).toHaveBeenCalledWith("/images?search=cats%20%26%20dogs", expect.objectContaining({
+      expect(global.fetch).toHaveBeenCalledWith("/images?search=cats%20%26%20dogs&limit=10&offset=0", expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ "Accept": "application/json" })
+      }))
+    })
+
+    it("passes custom limit and offset as query params", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ images: [], total: 0, limit: 25, offset: 25 })
+      })
+
+      await source.load("", { limit: 25, offset: 25 })
+
+      expect(global.fetch).toHaveBeenCalledWith("/images?limit=25&offset=25", expect.objectContaining({
         method: "GET",
         headers: expect.objectContaining({ "Accept": "application/json" })
       }))
@@ -168,6 +187,13 @@ describe("LocalImageSource", () => {
       expect(container.innerHTML).not.toContain("<script>")
     })
 
+    it("does not allow a quoted filename to inject image attributes", () => {
+      const container = document.createElement("div")
+      source.renderGrid([{ path: "photo.jpg", name: 'photo" onerror="alert(1)' }], container, "click->handler")
+
+      expect(container.querySelector("img").hasAttribute("onerror")).toBe(false)
+    })
+
     it("handles images without dimensions", () => {
       const container = { innerHTML: "" }
       const images = [
@@ -211,9 +237,9 @@ describe("LocalImageSource", () => {
         json: () => Promise.resolve({ url: "https://s3.example.com/image.jpg" })
       })
 
-      const result = await source.uploadToS3("photos/cat.jpg", "0.5")
+      const result = await source.saveCopy("photos/cat.jpg", "0.5")
 
-      expect(global.fetch).toHaveBeenCalledWith("/images/upload_to_s3", expect.objectContaining({
+      expect(global.fetch).toHaveBeenCalledWith("/images/import", expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({
           "Content-Type": "application/json",
@@ -230,7 +256,7 @@ describe("LocalImageSource", () => {
         json: () => Promise.resolve({ error: "S3 bucket not configured" })
       })
 
-      await expect(source.uploadToS3("test.jpg", ""))
+      await expect(source.saveCopy("test.jpg", ""))
         .rejects.toThrow("S3 bucket not configured")
     })
 
@@ -240,8 +266,44 @@ describe("LocalImageSource", () => {
         json: () => Promise.resolve({})
       })
 
-      await expect(source.uploadToS3("test.jpg", ""))
+      await expect(source.saveCopy("test.jpg", ""))
         .rejects.toThrow("Failed to upload to S3")
+    })
+  })
+
+  describe("deleteImage", () => {
+    it("sends a DELETE to the encoded file path", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ success: true })
+      })
+
+      const result = await source.deleteImage("photos/cat.jpg")
+
+      expect(global.fetch).toHaveBeenCalledWith("/images/file/photos/cat.jpg", expect.objectContaining({
+        method: "DELETE"
+      }))
+      expect(result.success).toBe(true)
+    })
+
+    it("throws with the server error message on failure", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        json: () => Promise.resolve({ error: "Image not found or could not be deleted" })
+      })
+
+      await expect(source.deleteImage("gone.jpg"))
+        .rejects.toThrow("Image not found or could not be deleted")
+    })
+
+    it("throws a generic error when the server gives none", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        json: () => Promise.resolve({})
+      })
+
+      await expect(source.deleteImage("gone.jpg"))
+        .rejects.toThrow("Failed to delete image")
     })
   })
 })

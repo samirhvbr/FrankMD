@@ -1,4 +1,31 @@
 ja:
+  home:
+    title: "ホーム"
+    description: "ノートの執筆と整理のための、シンプルなセルフホスト型Markdownエディタ。"
+    find_file: "ファイルを検索"
+    recent: "最近開いたファイル"
+    show_more: "もっと見る"
+    show_less: "表示を減らす"
+    clear: "履歴を消去"
+    clear_confirmation: "このフォルダーを使用するすべての端末の履歴を消去しますか？"
+    error: "共有履歴を更新できません。もう一度お試しください。"
+    opened_ago:
+      seconds:
+        one: "1秒前"
+        other: "%{count}秒前"
+      minutes:
+        one: "1分前"
+        other: "%{count}分前"
+      hours:
+        one: "1時間前"
+        other: "%{count}時間前"
+      days:
+        one: "1日前"
+        other: "%{count}日前"
+      just_now: "たった今"
+      over_a_week: "1週間以上前"
+      unknown: "時刻不明"
+
   # Application metadata
   app:
     name: "FrankMD"
@@ -16,6 +43,8 @@ ja:
     search: "検索"
     insert: "挿入"
     edit: "編集"
+    alert: "お知らせ"
+    confirm: "確認"
     ok: "OK"
 
   # Languages
@@ -30,13 +59,26 @@ ja:
 
   # Header section
   header:
+    copy_content: "内容をコピー"
+    pin_action: "%{action} をツールバーに固定"
+    unpin_action: "%{action} のツールバー固定を解除"
+    rename_document_hint: "Enter または欄外のクリックで名前を変更します。Esc でキャンセルします。"
+    document_actions: "ドキュメントの操作"
+    more_actions: "その他の操作"
+    rename_document: "ドキュメント名を変更"
+    workspace_navigation: "ワークスペースのナビゲーション"
+    close_explorer: "エクスプローラーを閉じる"
+    open_explorer: "エクスプローラーを開く"
     toggle_explorer: "エクスプローラー切替 (Ctrl+E)"
-    toggle_typewriter: "タイプライターモード切替 (Ctrl+B)"
     toggle_preview: "プレビュー切替 (Ctrl+Shift+P)"
     change_theme: "テーマ変更"
     change_language: "言語変更"
     about_app: "FrankMDについて"
     click_to_copy_path: "クリックでパスをコピー"
+    library: "ライブラリ"
+    open_library: "メディアライブラリを開く"
+    settings: "設定"
+    open_settings: "設定を開く"
 
   # Sidebar/Explorer section
   sidebar:
@@ -54,13 +96,163 @@ ja:
     read_time: "読了時間"
     line: "行"
 
+  # Media Library usage labels
+  library:
+    title: "メディアライブラリ"
+    description: "ノートと一緒に保存されている画像や動画を閲覧・プレビューします。"
+    categories: "メディアカテゴリ"
+    images: "画像"
+    videos: "動画"
+    loading: "メディアを読み込み中..."
+    empty: "メディアが見つかりません。"
+    load_failed: "メディアライブラリを読み込めませんでした。"
+    item_count: "%{count} 件"
+    preview_item: "%{name} をプレビュー"
+    insert: "挿入"
+    copy_path: "相対パスをコピー"
+    delete: "削除"
+    rename: "名前を変更"
+    rename_prompt: "新しいメディアファイル名"
+    rename_failed: "メディアファイルの名前を変更できませんでした。"
+    renamed: "メディアファイル名を変更しました。ノートの参照を更新する必要がある場合があります。"
+    copied: "相対パスをコピーしました。"
+    copy_failed: "相対パスをコピーできませんでした。"
+    delete_confirm: "%{name} を削除しますか？既存のノートの参照は機能しなくなります。"
+    delete_failed: "このメディアファイルを削除できませんでした。"
+    media_not_found: "メディアファイルが見つかりません。"
+    usage_scan_failed: "ノートからメディアの使用状況を確認できませんでした。"
+    usage_checking: "使用状況を確認中..."
+    usage_used: "%{count} 件のノートで使用中"
+    usage_unknown: "使用状況は不明です"
+    usage_dialog_title: "関連ノート"
+    usage_dialog_empty: "該当するノートは見つかりませんでした。"
+    usage_open_note: "ノート %{path} を開く"
+    deleted: "メディアファイルを削除しました。"
+    no_open_note: "メディアを挿入する前に Markdown ノートを開いてください。"
+    markdown_note_required: "メディアは開いている Markdown ノートにのみ挿入できます。"
+    insertion_failed: "メディアをノートに挿入できませんでした。"
+
+  # 設定ワークスペース
+  settings:
+    custom_theme:
+      title: "カスタムテーマ"
+      description: "既存のテーマをもとに変更をプレビューします。"
+      default_name: "マイテーマ"
+      customize: "テーマをカスタマイズ"
+      name: "テーマ名"
+      base: "ベーステーマ"
+      advanced: "詳細な色設定"
+      reset: "色をリセット"
+      invalid_color: "6桁の16進数カラーを入力してください（例：#336699）。"
+      save_failed: "テーマを保存できませんでした。変更内容は保持されています。"
+      contrast_warning: "コントラストが低いです（%{ratio}:1）。文字、背景、アクセントの色を調整してください。"
+      font_hint: "フォントとサイズはエディター設定で変更できます。"
+      preview: "テーマのプレビュー"
+      sample_title: "自分らしいノート"
+      sample_text: "あなたの言葉を、あなたの色で。"
+      sample_link: "リンクの例"
+      color_picker: "%{name}を選択"
+      colors:
+        bg_primary: "背景"
+        bg_secondary: "パネルの背景"
+        bg_tertiary: "浮き上がった背景"
+        bg_hover: "ホバー時の背景"
+        text_primary: "文字"
+        text_secondary: "補助的な文字"
+        text_muted: "控えめな文字"
+        text_faint: "薄い文字"
+        border: "枠線"
+        accent: "アクセント"
+        accent_hover: "ホバー時のアクセント"
+        accent_text: "アクセント上の文字"
+        selection: "選択範囲の背景"
+        selection_text: "選択範囲の文字"
+        scrollbar: "スクロールバー"
+        scrollbar_hover: "ホバー時のスクロールバー"
+        success: "成功"
+        warning: "警告"
+        error: "エラー"
+        code_bg: "コードの背景"
+        heading_1: "見出し1"
+        heading_2: "見出し2"
+        heading_3: "見出し3"
+        folder_icon: "フォルダーアイコン"
+        file_icon: "ファイルアイコン"
+        config_icon: "設定アイコン"
+        syntax_keyword: "コードのキーワード"
+        syntax_function: "コードの関数"
+        syntax_type: "コードの型"
+        syntax_string: "コードの文字列"
+        syntax_number: "コードの数値"
+        syntax_constant: "コードの定数"
+        syntax_identifier: "コードの識別子"
+        syntax_property: "コードのプロパティ"
+        syntax_operator: "コードの演算子"
+        syntax_comment: "コードのコメント"
+        syntax_punctuation: "コードの句読点"
+        syntax_invalid: "無効なコード"
+    about: "このアプリについて"
+    title: "設定"
+    categories: "設定カテゴリ"
+    general: "全般"
+    editor: "エディター"
+    writing: "執筆"
+    preview: "プレビュー"
+    theme: "テーマ"
+    theme_description: "アプリ全体のカラーパレット"
+    language: "言語"
+    language_description: "インターフェースの言語（アプリを再読み込みします）"
+    font: "フォント"
+    font_size: "フォントサイズ"
+    font_preview: "プレビュー"
+    font_preview_line: "素早い茶色のキツネ"
+    editor_width: "エディターの幅"
+    editor_width_description: "テキスト列の最大幅"
+    view_mode: "ドキュメント表示"
+    view_mode_description: "エディターとプレビューがワークスペースをどう共有するか"
+    view_mode_split: "分割表示"
+    view_mode_single: "単一表示"
+    line_numbers: "行番号"
+    line_numbers_off: "オフ"
+    line_numbers_absolute: "絶対"
+    line_numbers_relative: "相対"
+    stats: "統計"
+    stats_description: "エクスプローラーに文書の統計を表示"
+    indent: "インデント"
+    indent_description: "インデントレベルごとのスペース数"
+    indent_spaces: "%{count} スペース"
+    typewriter: "タイプライターモード"
+    typewriter_description: "集中して書けるようカーソルを中央に固定"
+    cursor_recenter_on_click: "クリック後にカーソルを中央へ"
+    cursor_recenter_on_click_description: "タイプライターモードのオン・オフにかかわらず、クリック後にカーソルを中央へ移動"
+    vim: "Vimモード"
+    vim_description: "エディターでVimキーバインドを使用"
+    scroll_sync: "スクロール同期"
+    scroll_sync_description: "エディターに合わせてプレビューをスクロール"
+    preview_zoom: "プレビューズーム"
+    preview_zoom_description: "レンダリングされたプレビューのズームレベル"
+    save_failed: "設定の保存に失敗しました"
   # Editor section
   editor:
     select_note: "ノートを選択または作成"
-    select_note_description: "編集するノートを選択"
     select_note_hint: "または Ctrl+N で新規作成"
     start_writing: "ここに入力..."
     cursor_in_table: "テーブル内 - クリックで編集"
+    slash_commands:
+      heading_1: "見出し 1"
+      heading_2: "見出し 2"
+      heading_3: "見出し 3"
+      bulleted_list: "箇条書きリスト"
+      numbered_list: "番号付きリスト"
+      to_do_list: "ToDo リスト"
+      quote: "引用"
+      code_block: "コードブロック"
+      equation: "数式"
+      divider: "区切り線"
+      table: "テーブル"
+      image: "画像"
+      video: "動画"
+      emoji: "絵文字"
     # Editor toolbar
     toolbar:
       help: "ヘルプ"
@@ -73,20 +265,26 @@ ja:
       video_title: "動画挿入"
       code: "コード"
       code_title: "コードブロック挿入/編集"
-      font: "フォント"
-      font_title: "エディタ設定"
       ai: "AI"
       ai_title: "AI文法チェック"
       emoji: "絵文字"
       emoji_title: "絵文字挿入 (Ctrl+Shift+E)"
       find: "検索"
       find_title: "検索と置換 (Ctrl+F)"
+      format_title: "書式 (Ctrl+M)"
+      undo_title: "元に戻す (Ctrl+Z)"
     # AI processing overlay
     processing_with: "処理中："
     press_esc_to_cancel: "ESCでキャンセル"
 
   # Preview panel
   preview:
+    image_viewer:
+      title: "画像プレビュー"
+      open: "%{name}を拡大"
+      image: "画像"
+      loading: "画像を読み込み中…"
+      error: "この画像を読み込めません。"
     title: "プレビュー"
     zoom_in: "拡大"
     zoom_out: "縮小"
@@ -94,6 +292,8 @@ ja:
   # Context menu
   context_menu:
     new_note: "新規ノート"
+    select_all: "すべて選択"
+    explorer_menu: "エクスプローラメニュー"
     new_folder: "新規フォルダ"
     rename: "名前変更"
     delete: "削除"
@@ -104,6 +304,7 @@ ja:
     saved: "保存済み"
     unsaved: "未保存の変更"
     error_saving: "保存エラー"
+    draft_storage_error: "ローカルの下書きを保存できません。ページを開いたままにして、離れる前にもう一度お試しください。"
     error_loading: "ノートの読み込みエラー"
     searching: "検索中..."
     no_matches: "一致するものが見つかりません"
@@ -124,31 +325,42 @@ ja:
     save_anyway: "そのまま保存"
     offline_backup_saved: "ローカルにバックアップしました"
 
+  # Connection status
+  connection:
+    offline_message: "接続が失われました。接続が回復するまで編集は無効です。"
+    disconnected: "切断"
+    retry: "再試行"
+
   # Dialog titles and content
   dialogs:
+    confirm:
+      delete_file: '「%{name}」を削除しますか？この操作は取り消せません。'
+      delete_folder: '「%{name}」とそのすべての内容を削除しますか？この操作は取り消せません。'
+      delete_multiple: '選択した%{count}件を削除しますか？この操作は取り消せません。'
+
     # Rename dialog
     rename:
       title: "名前変更"
       placeholder: "新しい名前"
 
-    # New item dialog
+    # 新規アイテムダイアログ（フォルダー）
     new_item:
-      new_note: "新規ノート"
       new_folder: "新規フォルダ"
-      placeholder: "名前"
-      note_placeholder: "ノート名"
       folder_placeholder: "フォルダ名"
       creating_in: "作成先:"
       root_location: "ルートフォルダ"
 
-    # Note type dialog
-    note_type:
+    # 新規ノートダイアログ（単一ステップ: 名前、種類カード、パスのライブプレビュー）
+    new_note:
       title: "新規ノート"
-      empty_document: "空のドキュメント"
-      empty_description: "プレーンなマークダウンファイル"
-      hugo_post: "Hugoブログ記事"
-      hugo_description: "YYYY/MM/DD/slug/index.md"
-      new_hugo_post: "新規Hugoブログ記事"
+      name_placeholder: "ノート名"
+      name_slot: "ノート名"
+      root: "ルート"
+      empty_title: "空のドキュメント"
+      empty_subtitle: "プレーンなマークダウン"
+      hugo_title: "Hugoブログ記事"
+      hugo_subtitle: "Hugoページバンドル"
+      invalid_name: "名前にスラッシュは使用できません"
 
     # Table editor dialog
     table_editor:
@@ -183,7 +395,7 @@ ja:
     # Video dialog
     video:
       title: "動画を挿入"
-      tab_drop: "ドロップ"
+      tab_drop: "アップロード"
       drop_hint: "ここに動画ファイルをドラッグ＆ドロップ"
       drop_rejected: "%{name}: %{ext} は受け付けられない動画形式です。受付可能: %{list}"
       uploading: "アップロード中..."
@@ -191,8 +403,8 @@ ja:
       tab_search: "YouTube検索"
       url_label: "動画URLまたはパス"
       url_placeholder: "YouTube URLまたは動画ファイルパス..."
-      url_hint_youtube: "YouTube: https://youtube.com/watch?v=... または https://youtu.be/..."
-      url_hint_file: "動画ファイル: /path/to/video.mp4, .webm, .mkv, .mov, .avi"
+      url_hint_youtube: "https://youtube.com/watch?v=... または https://youtu.be/..."
+      url_hint_file: "/path/to/video.mp4, .webm, .mkv, .mov, .avi"
       preview_hint: "URLを入力するとプレビューが表示されます"
       unknown_format: "不明なフォーマット。YouTubeのURLまたは動画ファイルのパスを入力してください。"
       insert_video: "動画を挿入"
@@ -212,11 +424,12 @@ ja:
     # Image picker dialog
     image_picker:
       title: "画像を挿入"
-      tab_drop: "ドロップ"
+      tab_drop: "アップロード"
       drop_hint: "ここに画像をドラッグ＆ドロップ"
       drop_rejected: "%{name}: %{ext} は受け付けられない画像形式です。受付可能: %{list}"
       processing_image_paste: "画像を処理中..."
-      tab_local: "ローカル"
+      processing_image: "画像を処理中..."
+      tab_local: "ライブラリ"
       tab_folder: "フォルダ"
       tab_web: "Web検索"
       tab_google: "Google"
@@ -235,6 +448,15 @@ ja:
       local_setup_step_1: "ノートフォルダの.fedを編集"
       local_setup_step_2: "追加: images_path = /path/to/images"
       search_images_placeholder: "ファイル名で画像を検索..."
+      # ページネーション
+      per_page: "1ページあたり"
+      prev_page: "前へ"
+      next_page: "次へ"
+      page_status: "%{total}件中 %{from}–%{to}件を表示"
+      delete_image: "画像を削除"
+      delete_confirm: "「%{name}」を削除しますか？この操作は元に戻せません。"
+      delete_failed: "画像を削除できませんでした。"
+      insert_failed: "画像を挿入できませんでした: %{error}"
       # Folder images
       filesystem_api_required: "File System Access APIが必要です"
       filesystem_api_description: "この機能にはFile System Access APIが必要ですが、ブラウザで無効になっている可能性があります。"
@@ -253,6 +475,27 @@ ja:
       # Web search
       search_web_placeholder: "Web画像を検索..."
       search_status: "キーワードを入力して検索またはEnterを押してください"
+      search_keywords_required: "検索キーワードを入力してください"
+      search_failed: "検索に失敗しました。もう一度お試しください。"
+      search_result_one: "画像が1件見つかりました - クリックして選択"
+      search_result_many: "%{count}件の画像が見つかりました - クリックして選択"
+      no_images_found: "画像が見つかりません"
+      no_images_in_folder: "フォルダに画像が見つかりません"
+      folder_showing_recent: "全%{total}件のうち新しい%{shown}件を表示"
+      folder_images_found_one: "画像が1件見つかりました"
+      folder_images_found_many: "%{count}件の画像が見つかりました"
+      folder_api_not_supported: "File System Access APIに対応していません"
+      folder_access_failed: "フォルダにアクセスできませんでした"
+      folder_read_failed: "フォルダを読み込めませんでした"
+      image_load_failed: "画像を読み込めませんでした"
+      image_delete_failed: "画像を削除できませんでした"
+      image_upload_failed: "画像をアップロードできませんでした"
+      ai_prompt_required: "生成する画像の説明を入力してください"
+      ai_not_configured: "AI画像生成が設定されていません。.fedにGemini APIキーを追加してください"
+      ai_generation_failed: "画像を生成できませんでした。もう一度お試しください。"
+      ai_no_generated_data: "生成された画像データがありません"
+      ai_save_failed: "画像を保存できませんでした"
+      no_file_extension: "拡張子なし"
       # Google images
       google_api_required: "Google API設定が必要です"
       google_api_description: "Google画像検索を使用するには、Google APIキーとカスタム検索エンジンIDを設定する必要があります。"
@@ -304,6 +547,24 @@ ja:
       toggle_hint: "F1で切替"
       tab_markdown: "マークダウン"
       tab_shortcuts: "キーボードショートカット"
+      tab_vim: "Vimモード"
+      vim:
+        intro: "Vimモードがオンのとき、エディタはモーダル編集を使用します。ヘッダーボタンまたはエディタ設定から切り替えられます。標準的なVimのモーションと編集が使用できます。以下のコマンドはFrankMD固有のものです。"
+        modes_title: "モード"
+        mode_normal: "ノーマル — ナビゲートとコマンド実行（Esc でここに戻る）"
+        mode_insert: "インサート — テキスト入力（i, a, o, …）"
+        mode_visual: "ビジュアル — テキスト選択（v, V）"
+        commands_title: "Exコマンド（まず : を入力）"
+        col_command: "コマンド"
+        col_action: "動作"
+        cmd_write: "ノートを保存"
+        cmd_quit: "メニュー / ダイアログを閉じる"
+        cmd_wq: "保存してメニューを閉じる"
+        cmd_edit: "ファイル検索を開く"
+        cmd_explore: "サイドバーを切り替え"
+        cmd_next: "次のノートを開く"
+        cmd_prev: "前のノートを開く"
+        cmd_help: "このヘルプを開く"
       headings: "見出し"
       emphasis: "強調"
       lists: "リスト"
@@ -317,12 +578,18 @@ ja:
         file_operations: "ファイル操作"
         save: "ファイルを保存"
         new_note: "新規ノート"
+        delete_selected_item: "選択したエクスプローラー項目を削除"
+        rename_selected_item: "選択したエクスプローラー項目の名前を変更"
         file_finder: "ファイル検索"
         search_files: "ファイル内検索"
+        find: "ファイル内を検索"
+        replace: "検索と置換"
+        go_to_line: "行へ移動"
         editor: "エディター"
         toggle_sidebar: "サイドバー切替"
         toggle_preview: "プレビュー切替"
         typewriter_mode: "タイプライターモード"
+        toggle_task: "タスクの切替 / 追加"
         toggle_line_numbers: "行番号切替"
         increase_width: "エディタ幅を広げる"
         decrease_width: "エディタ幅を狭める"
@@ -330,6 +597,7 @@ ja:
         unindent: "インデント解除"
         insert: "挿入"
         emoji_picker: "絵文字ピッカー"
+        slash_commands: "段落内で / を入力すると、ブロック、数式、テーブル、画像、動画、絵文字を追加できます。"
         format_menu: "書式メニュー"
         context_menu: "コンテキストメニュー（選択時）"
         text_format: "書式メニュー"
@@ -347,13 +615,6 @@ ja:
         switch_tabs: "タブ切替（タブにフォーカス時）"
         navigate_items: "項目を移動"
         select_confirm: "選択/確定"
-
-    # Customize dialog (editor settings)
-    customize:
-      title: "エディタ設定"
-      font_family: "フォントファミリー"
-      font_size: "フォントサイズ"
-      preview: "プレビュー"
 
     # About dialog
     about:
@@ -377,8 +638,11 @@ ja:
       gemini_description: "Geminiモデルを使用："
       openai_title: "OpenAI"
       openai_description: "GPTモデルを使用："
+      cheaperinference_title: "Cheaper Inference"
+      cheaperinference_description: "OpenAI互換ゲートウェイ："
       provider_selection: "プロバイダー選択"
       provider_override: "自動検出を上書き："
+      get_key_from: "キーの取得先："
       original: "オリジナル"
       deletions_hint: "（削除は赤）"
       corrected: "修正後"
@@ -414,6 +678,39 @@ ja:
     file_finder:
       placeholder: "ファイルを検索..."
       esc_to_close: "escで閉じる"
+      preview_error: "プレビューを読み込めませんでした"
+
+    # ログビューアーダイアログ
+    log_viewer:
+      title_logs: "Railsログ"
+      title_config: "設定"
+      refresh: "更新"
+      close: "閉じる (Esc)"
+      logs: "ログ"
+      config: "設定"
+      loading: "読み込み中..."
+      empty_logs: "（ログは空です）"
+      line_count_one: "%{count}行"
+      line_count: "%{count}行"
+      error_loading_logs: "ログを読み込めませんでした：%{error}"
+      no_config_file: "（.fedファイルなし）"
+      key_count: "%{count}件のキー"
+      key_count_one: "%{count}件のキー"
+      error_loading_config: "設定を読み込めませんでした：%{error}"
+      config_file_label: "設定ファイル"
+      file_exists_label: "ファイルの有無"
+      ai_configured_label: ".fedのAI設定"
+      "yes": "あり"
+      "no": "なし"
+      ai_configured_yes: "あり（ENVのAI変数は無視）"
+      ai_configured_no: "なし（ENVの変数を使用）"
+      key: "キー"
+      value: "値"
+      source: "ソース"
+      env_var: "ENV変数"
+      source_default: "既定値"
+      null_value: "なし"
+      empty_config: "設定値がありません"
 
     # Content search dialog
     content_search:
@@ -444,6 +741,7 @@ ja:
       search_placeholder: "絵文字を検索..."
       tab_emoji: "絵文字"
       tab_emoticons: "顔文字"
+      tab_icons: "アイコン"
 
     # Recovery diff dialog
     recovery:
@@ -457,12 +755,20 @@ ja:
 
   # Error messages
   errors:
+    failed_to_copy_content: "ドキュメントの内容をコピーできませんでした。"
+    title_required: "タイトルは必須です"
     note_not_found: "ノートが見つかりません"
+    note_changed_since_loaded: "このノートは読み込み後に変更されています。削除する前に再読み込みしてください。"
+    note_save_conflict: "このノートは読み込み後に変更されています。再読み込みしてから変更を適用し直してください。"
     note_already_exists: "ノートは既に存在します"
     note_is_empty: "ノートが空です"
     folder_not_found: "フォルダが見つかりません"
     folder_already_exists: "フォルダは既に存在します"
     file_not_found: "このファイルは存在しないか、削除されました。"
+    permission_denied: "アクセスが拒否されました。このファイルまたはフォルダにアクセスできない可能性があります。"
+    file_no_longer_exists: "このファイルはもう存在しません。移動または削除された可能性があります。"
+    folder_no_longer_exists: "このフォルダはもう存在しません。移動または削除された可能性があります。"
+    parent_folder_not_found: "親フォルダが見つかりません。移動または削除された可能性があります。"
     no_file_open: "ファイルが開かれていません"
     no_text_to_check: "チェックするテキストがありません"
     no_file_provided: "ファイルパスが指定されていません"
@@ -490,6 +796,8 @@ ja:
   # Confirm messages
   confirm:
     delete_note: "このノートを削除してもよろしいですか？"
+    undo_created_note_title: "ノートの作成を取り消しますか？"
+    undo_created_note: "作成を取り消すと「%{name}」が削除されます。このセッション中に操作をやり直せます。"
     delete_folder: "このフォルダとすべての内容を削除してもよろしいですか？"
 
   # Success messages
@@ -502,3 +810,18 @@ ja:
     folder_deleted: "フォルダを削除しました"
     folder_renamed: "フォルダの名前を変更しました"
     settings_saved: "設定を保存しました"
+
+  media_storage:
+    recovery_title: "アップロード先を変更しました"
+    recovered: "S3 が利用できなくなったため、アップロード先をローカルに変更しました。"
+    retry_local: "S3 が利用できません。アップロード先をローカルに変更しました。もう一度アップロードしてください。"
+    not_configured: "このプロバイダーは設定されていません。"
+    label: "新しいメディアの保存先"
+    local: "ローカル"
+    s3: "S3"
+    save_failed: "保存先を保存できませんでした。以前の選択が引き続き有効です。"
+    load_failed: "保存先を読み込めませんでした。"
+    save_copy: "選択中の保存先にコピーを保存"
+    collection: "コレクション"
+    managed_images: "ノートの画像"
+    server_images: "サーバーの画像フォルダー"

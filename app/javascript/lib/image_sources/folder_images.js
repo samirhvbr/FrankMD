@@ -2,7 +2,8 @@
 // Handles browsing and selecting images from local filesystem folders
 
 import { post } from "@rails/request.js"
-import { escapeHtml } from "lib/text_utils"
+import { escapeHtml, isSafeImageUrl } from "lib/text_utils"
+import { imagePickerText } from "lib/image_sources/image_picker_text"
 
 // Fallback when no config-driven list is provided (e.g. direct API use).
 export const DEFAULT_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"]
@@ -10,7 +11,7 @@ export const DEFAULT_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp
 // Trailing extension of a filename (".png"), or a readable label when absent.
 export function extOf(filename) {
   const match = filename.toLowerCase().match(/\.[^.]+$/)
-  return match ? match[0] : "no extension"
+  return match ? match[0] : imagePickerText("no_file_extension", {}, "no extension")
 }
 
 export class FolderImageSource {
@@ -39,7 +40,7 @@ export class FolderImageSource {
 
   async browse(allowedExtensions = DEFAULT_IMAGE_EXTENSIONS) {
     if (!this.isSupported) {
-      return { error: "File System Access API not supported" }
+      return { error: imagePickerText("folder_api_not_supported", {}, "File System Access API not supported") }
     }
 
     try {
@@ -50,7 +51,7 @@ export class FolderImageSource {
         return { cancelled: true }
       }
       console.error("Error accessing folder:", err)
-      return { error: "Error accessing folder" }
+      return { error: imagePickerText("folder_access_failed", {}, "Error accessing folder") }
     }
   }
 
@@ -84,7 +85,7 @@ export class FolderImageSource {
       return { count: this.allImages.length }
     } catch (err) {
       console.error("Error reading folder:", err)
-      return { error: "Error reading folder" }
+      return { error: imagePickerText("folder_read_failed", {}, "Error reading folder") }
     }
   }
 
@@ -116,8 +117,7 @@ export class FolderImageSource {
     return { count: this.allImages.length, rejected }
   }
 
-  async filter(searchTerm) {
-    const maxImages = 10
+  async filter(searchTerm, { offset = 0, limit = 10 } = {}) {
     const term = searchTerm.toLowerCase().trim()
 
     let filtered = this.allImages
@@ -134,9 +134,9 @@ export class FolderImageSource {
       }
     }
 
-    // Take top N and create object URLs with dimensions
-    const topImages = filtered.slice(0, maxImages)
-    this.displayedImages = await Promise.all(topImages.map(async (img) => {
+    // Take the current page and create object URLs with dimensions
+    const pageImages = filtered.slice(offset, offset + limit)
+    this.displayedImages = await Promise.all(pageImages.map(async (img) => {
       const objectUrl = URL.createObjectURL(img.file)
       const dimensions = await this.getImageDimensions(objectUrl)
       return {
@@ -150,7 +150,7 @@ export class FolderImageSource {
       }
     }))
 
-    return { displayed: this.displayedImages.length, total: filtered.length }
+    return { displayed: this.displayedImages.length, total: filtered.length, offset, limit }
   }
 
   getImageDimensions(url) {
@@ -170,9 +170,10 @@ export class FolderImageSource {
     if (!container) return
 
     if (this.displayedImages.length === 0) {
-      container.innerHTML = '<div class="col-span-5 text-center text-[var(--theme-text-muted)] py-8">No images found in folder</div>'
+      const emptyMessage = escapeHtml(imagePickerText("no_images_in_folder", {}, "No images found in folder"))
+      container.innerHTML = `<div class="col-span-5 text-center text-[var(--theme-text-muted)] py-8">${emptyMessage}</div>`
       if (statusContainer) {
-        statusContainer.textContent = "No images found"
+        statusContainer.textContent = imagePickerText("no_images_found", {}, "No images found")
       }
       return
     }
@@ -180,15 +181,23 @@ export class FolderImageSource {
     if (statusContainer) {
       const shown = this.displayedImages.length
       if (totalCount && totalCount > shown) {
-        statusContainer.textContent = `Showing ${shown} most recent of ${totalCount} images`
+        statusContainer.textContent = imagePickerText(
+          "folder_showing_recent",
+          { shown, total: totalCount },
+          "Showing %{shown} most recent of %{total} images"
+        )
       } else {
-        statusContainer.textContent = `${shown} image${shown !== 1 ? "s" : ""} found`
+        const key = shown === 1 ? "folder_images_found_one" : "folder_images_found_many"
+        const fallback = shown === 1 ? "1 image found" : "%{count} images found"
+        statusContainer.textContent = imagePickerText(key, { count: shown }, fallback)
       }
     }
 
     const html = this.displayedImages.map((image, index) => {
       const sizeKb = Math.round(image.size / 1024)
-      const dimensions = (image.width && image.height) ? `${image.width}x${image.height}` : ""
+      const width = Number(image.width)
+      const height = Number(image.height)
+      const dimensions = (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) ? `${width}x${height}` : ""
       return `
         <div
           class="image-grid-item"
@@ -196,7 +205,7 @@ export class FolderImageSource {
           data-index="${index}"
           title="${escapeHtml(image.name)}${dimensions ? ` (${dimensions})` : ''} - ${sizeKb} KB"
         >
-          <img src="${image.objectUrl}" alt="${escapeHtml(image.name)}">
+          <img src="${escapeHtml(isSafeImageUrl(image.objectUrl) ? image.objectUrl : "")}" alt="${escapeHtml(image.name)}">
           ${dimensions ? `<div class="image-dimensions">${dimensions}</div>` : ''}
         </div>
       `
@@ -217,12 +226,11 @@ export class FolderImageSource {
     }
   }
 
-  async upload(file, resize, uploadToS3, s3Key = "") {
+  async upload(file, resize, s3Key = "") {
     const formData = new FormData()
     formData.append("file", file)
     if (resize) formData.append("resize", resize)
-    if (uploadToS3) formData.append("upload_to_s3", "true")
-    if (uploadToS3 && s3Key) formData.append("s3_key", s3Key)
+    if (s3Key) formData.append("s3_key", s3Key)
 
     const response = await post("/images/upload", {
       body: formData,
@@ -231,7 +239,7 @@ export class FolderImageSource {
 
     if (!response.ok) {
       const data = await response.json
-      throw new Error(data.error || "Upload failed")
+      throw new Error(data.error || imagePickerText("image_upload_failed", {}, "Upload failed"))
     }
 
     return await response.json

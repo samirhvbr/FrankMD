@@ -67,6 +67,7 @@ describe("VideoDialogController", () => {
   })
 
   afterEach(() => {
+    application.unload("video-dialog")
     application.stop()
     vi.restoreAllMocks()
   })
@@ -226,6 +227,26 @@ describe("VideoDialogController", () => {
       controller.onVideoUrlKeydown(event)
 
       expect(insertSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("thumbnailError()", () => {
+    it("uses the trusted default thumbnail once, then hides it if that fails", () => {
+      controller.youtubeSearchResultsTarget.innerHTML = `
+        <button data-video-id="dQw4w9WgXcQ">
+          <img src="https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg">
+        </button>
+      `
+      const thumbnail = controller.youtubeSearchResultsTarget.querySelector("img")
+
+      controller.thumbnailError({ currentTarget: thumbnail })
+
+      expect(thumbnail.src).toBe("https://img.youtube.com/vi/dQw4w9WgXcQ/default.jpg")
+      expect(thumbnail.dataset.fallbackApplied).toBe("true")
+
+      controller.thumbnailError({ currentTarget: thumbnail })
+
+      expect(thumbnail.style.display).toBe("none")
     })
   })
 
@@ -538,7 +559,10 @@ describe("VideoDialogController", () => {
       expect(controller.dropInsertBtnTarget.disabled).toBe(false)
     })
 
-    it("surfaces the server error when upload fails", async () => {
+    it("surfaces the server error and refreshes storage after an S3 upload fails", async () => {
+      const storage = { ready: vi.fn(), providerValue: "s3", refresh: vi.fn().mockResolvedValue(true) }
+      Object.defineProperty(controller, "hasMediaStorageOutlet", { get: () => true })
+      Object.defineProperty(controller, "mediaStorageOutlet", { get: () => storage })
       global.fetch = vi.fn().mockResolvedValue({
         ok: false,
         json: () => Promise.resolve({ error: "boom" })
@@ -548,6 +572,7 @@ describe("VideoDialogController", () => {
 
       expect(controller.detectedVideoType).toBeNull()
       expect(controller.dropFeedbackTarget.textContent).toBe("boom")
+      expect(storage.refresh).toHaveBeenCalledOnce()
     })
 
     it("shows the localized uploading label, not a raw status key", async () => {

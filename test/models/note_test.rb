@@ -143,10 +143,61 @@ class NoteTest < ActiveSupport::TestCase
     refute File.exist?(@test_notes_dir.join("to_delete.md"))
   end
 
+  test "note.destroy deletes when the expected revision matches" do
+    content = "current content"
+    create_test_note("to_delete.md", content)
+    note = Note.new(path: "to_delete.md")
+
+    assert note.destroy(expected_revision: Digest::SHA256.hexdigest(content))
+    refute File.exist?(@test_notes_dir.join("to_delete.md"))
+  end
+
+  test "note.destroy reports a revision conflict and preserves the changed file" do
+    create_test_note("to_delete.md", "updated content")
+    note = Note.new(path: "to_delete.md")
+
+    refute note.destroy(expected_revision: Digest::SHA256.hexdigest("old content"))
+
+    assert note.revision_conflict?
+    assert_equal "updated content", File.read(@test_notes_dir.join("to_delete.md"))
+  end
+
   test "note.destroy returns false for missing file" do
     note = Note.new(path: "nonexistent.md")
     refute note.destroy
     assert note.errors[:base].any?
+  end
+
+  test "note.save reports a revision conflict and preserves the external edit" do
+    create_test_note("edited.md", "external edit")
+    note = Note.new(path: "edited.md", content: "local edit")
+
+    refute note.save(existing_only: true, expected_revision: Digest::SHA256.hexdigest("original"))
+
+    assert note.revision_conflict?
+    assert_equal "external edit", File.read(@test_notes_dir.join("edited.md"))
+  end
+
+  test "note.save writes when the expected revision matches or is omitted" do
+    content = "original"
+    create_test_note("edited.md", content)
+    revision = Digest::SHA256.hexdigest(content)
+
+    note = Note.new(path: "edited.md", content: "first edit")
+    assert note.save(existing_only: true, expected_revision: revision)
+    assert_equal "first edit", File.read(@test_notes_dir.join("edited.md"))
+
+    legacy = Note.new(path: "edited.md", content: "second edit")
+    assert legacy.save(existing_only: true)
+    assert_equal "second edit", File.read(@test_notes_dir.join("edited.md"))
+  end
+
+  test "note.save refuses a revision check on non-update writes" do
+    note = Note.new(path: "new.md", content: "content")
+
+    assert_raises(ArgumentError) do
+      note.save(create_only: true, expected_revision: Digest::SHA256.hexdigest("x"))
+    end
   end
 
   # === note.rename ===

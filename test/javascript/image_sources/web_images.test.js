@@ -7,14 +7,18 @@ import { WebImageSource } from "../../../app/javascript/lib/image_sources/web_im
 describe("WebImageSource", () => {
   let source
   let originalFetch
+  let originalTranslation
 
   beforeEach(() => {
     source = new WebImageSource()
     originalFetch = global.fetch
+    originalTranslation = window.t
   })
 
   afterEach(() => {
     global.fetch = originalFetch
+    if (originalTranslation === undefined) delete window.t
+    else window.t = originalTranslation
     vi.restoreAllMocks()
   })
 
@@ -93,6 +97,24 @@ describe("WebImageSource", () => {
       expect(source.results).toEqual([])
     })
 
+    it("uses localized empty and result messages while keeping server diagnostics intact", async () => {
+      window.t = vi.fn((key, options = {}) => {
+        if (key === "dialogs.image_picker.no_images_found") return "No pictures in this locale"
+        if (key === "dialogs.image_picker.search_result_many") return `${options.count} localized pictures`
+        if (key === "dialogs.image_picker.search_keywords_required") return "Localized search prompt"
+        return key
+      })
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({ json: () => Promise.resolve({ images: [] }) })
+        .mockResolvedValueOnce({ json: () => Promise.resolve({ images: [{ url: "one" }, { url: "two" }] }) })
+        .mockResolvedValueOnce({ json: () => Promise.resolve({ error: "Provider rate limit reached" }) })
+
+      expect((await source.search("")).error).toBe("Localized search prompt")
+      expect((await source.search("no results")).message).toBe("No pictures in this locale")
+      expect((await source.search("two results")).message).toBe("2 localized pictures")
+      expect((await source.search("server error")).error).toBe("Provider rate limit reached")
+    })
+
     it("handles empty results with note", async () => {
       global.fetch = vi.fn().mockResolvedValue({
         json: () => Promise.resolve({ images: [], note: "Try different keywords" })
@@ -137,6 +159,18 @@ describe("WebImageSource", () => {
       expect(container.innerHTML).toContain('data-source="example.com"')
     })
 
+    it("removes broken thumbnails without an inline error handler", () => {
+      const container = document.createElement("div")
+      source.results = [{ url: "https://example.com/1.jpg", title: "Cat" }]
+
+      source.renderGrid(container, "click->handler#select")
+
+      const image = container.querySelector("img")
+      expect(image.hasAttribute("onerror")).toBe(false)
+      image.dispatchEvent(new Event("error"))
+      expect(container.querySelector(".external-image-item")).toBeNull()
+    })
+
     it("renders dimensions when available", () => {
       const container = { innerHTML: "" }
       source.results = [
@@ -171,6 +205,24 @@ describe("WebImageSource", () => {
       expect(container.innerHTML).not.toContain("<script>")
       expect(container.innerHTML).toContain("&lt;script&gt;")
     })
+
+    it("does not allow a quoted title to inject attributes", () => {
+      const container = document.createElement("div")
+      source.results = [{ url: "https://example.com/image.jpg", title: 'photo" onerror="alert(1)' }]
+
+      source.renderGrid(container, "click->handler")
+
+      expect(container.querySelector("button").hasAttribute("onerror")).toBe(false)
+    })
+
+    it("rejects unsafe image source URLs", () => {
+      const container = document.createElement("div")
+      source.results = [{ url: "javascript:alert(1)", title: "Image" }]
+
+      source.renderGrid(container, "click->handler")
+
+      expect(container.querySelector("img").getAttribute("src")).toBe("")
+    })
   })
 
   describe("deselectAll", () => {
@@ -203,9 +255,9 @@ describe("WebImageSource", () => {
         json: () => Promise.resolve({ url: "https://s3.example.com/uploaded.jpg" })
       })
 
-      const result = await source.uploadToS3("https://example.com/image.jpg", "0.5")
+      const result = await source.saveCopy("https://example.com/image.jpg", "0.5")
 
-      expect(global.fetch).toHaveBeenCalledWith("/images/upload_external_to_s3", expect.objectContaining({
+      expect(global.fetch).toHaveBeenCalledWith("/images/import", expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({
           "Content-Type": "application/json",
@@ -222,7 +274,7 @@ describe("WebImageSource", () => {
         json: () => Promise.resolve({ error: "Image too large" })
       })
 
-      await expect(source.uploadToS3("https://example.com/big.jpg", ""))
+      await expect(source.saveCopy("https://example.com/big.jpg", ""))
         .rejects.toThrow("Image too large")
     })
 
@@ -232,7 +284,7 @@ describe("WebImageSource", () => {
         json: () => Promise.resolve({})
       })
 
-      await expect(source.uploadToS3("https://example.com/image.jpg", ""))
+      await expect(source.saveCopy("https://example.com/image.jpg", ""))
         .rejects.toThrow("Failed to upload to S3")
     })
   })
